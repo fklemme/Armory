@@ -145,6 +145,9 @@ Stage 2 amortizes the remaining work:
   until its rows are ready.
 - A demand job is canceled when a newer snapshot replaces its snapshot, so the
   UI never mixes old and new plans.
+- When a new combat snapshot publishes while Upgrades is open, the previous
+  demand rows are carried into the new snapshot until the new demand job
+  finishes. The rows do not disappear or reset between refreshes.
 - Jobs progress while the game is paused, so inspecting the Upgrades tab on a
   paused colony still completes.
 - Debug actions use `RebuildSnapshotNow` because they need fresh data in the
@@ -160,6 +163,8 @@ architectural rather than a compiler-setting difference.
 Verified on an isolated copy of the current save:
 - Snapshot and demand jobs completed while the game was paused; demand rows
   appeared without a single-frame stall.
+- With Upgrades open at Ultrafast, 900 sampled frames produced zero frames with
+  an empty demand list while the demand job or snapshot job was rebuilding.
 - Automated snapshots continued to advance at Ultrafast, and the Colonists tab
   rendered from the latest complete snapshot.
 - Forced snapshots while Upgrades was open canceled the old demand job and built

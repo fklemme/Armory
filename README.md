@@ -587,9 +587,10 @@ the colony, not in mod settings.
 Snapshot rebuilding is deliberately throttled in real time as well as game
 ticks. The combat snapshot is small enough to rebuild while playing, and both it
 and the expensive Upgrades demand plan are built incrementally over frames, so
-the previous complete snapshot stays visible while the header shows `updating`.
-The Upgrades tab shows `Calculating upgrade demand...` until its rows are ready.
-The header age is shown in real seconds.
+the previous complete snapshot and its Upgrades rows stay visible while the
+header shows `updating`. The Upgrades tab shows `Calculating upgrade demand...`
+only when it has no previous rows to display. The header age is shown in real
+seconds.
 
 ---
 

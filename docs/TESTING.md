@@ -164,6 +164,9 @@ overwrite your changes.
 - Open **Upgrades**. It may briefly show `Calculating upgrade demand...`; rows
   should then appear without a single-frame stall. Demand must run only while
   this tab is open (or for the map-load diagnostic log).
+- Leave Upgrades open through several snapshot refreshes. The rows must stay
+  visible while new demand is calculated; they must not disappear or flash an
+  empty `Calculating...` state after the first build.
 - Click **Refresh** while Upgrades is open. The old demand job must be canceled,
   the new snapshot must publish, and the rows must not be duplicated.
 - Turn automation off and leave the tab closed: no periodic snapshot rebuild

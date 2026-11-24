@@ -156,7 +156,16 @@ namespace Armory
                 {
                     return;
                 }
+                ArmorySnapshot previous = snapshot;
                 snapshot = snapshotJob.Snapshot;
+                if (previous != null && previous.Demand.Count > 0 &&
+                    snapshot.Demand.Count == 0 && !snapshot.DemandBuilt)
+                {
+                    // Keep showing the previous complete demand while the new demand is
+                    // assembled. Without this the Upgrades rows vanish for the few frames
+                    // between snapshot publication and demand completion.
+                    snapshot.Demand.AddRange(previous.Demand);
+                }
                 snapshotJob = null;
                 lastSnapshotRealtime = Time.realtimeSinceStartup;
                 CancelDemandBuild();

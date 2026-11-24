@@ -11,13 +11,37 @@ namespace Armory
     public class ArmoryMapComponent : MapComponent
     {
         private ArmorySnapshot snapshot;
+        private ArmorySnapshotBuilder.SnapshotBuildJob snapshotJob;
+        private ArmorySnapshotBuilder.DemandBuildJob demandJob;
         private bool startupDiagnosticDone;
         private float lastSnapshotRealtime = -1000f;
 
         private const float MinSnapshotRealtimeSeconds = 1f;
+        private const float BuildStepBudgetSeconds = 0.002f;
 
         public ArmoryMapComponent(Map map) : base(map)
         {
+        }
+
+        /// <summary>True while a new combat snapshot is being assembled over frames.</summary>
+        public bool SnapshotUpdating
+        {
+            get { return snapshotJob != null; }
+        }
+
+        /// <summary>True while the current snapshot's demand is being assembled.</summary>
+        public bool DemandUpdating
+        {
+            get
+            {
+                return demandJob != null && ReferenceEquals(demandJob.Snapshot, snapshot);
+            }
+        }
+
+        public override void MapComponentUpdate()
+        {
+            StepSnapshotBuild();
+            StepDemandBuild();
         }
 
         public override void MapComponentTick()
@@ -51,33 +75,34 @@ namespace Armory
             int interval = ArmoryMod.Settings == null ? 120 : ArmoryMod.Settings.scanIntervalTicks;
             float realNow = Time.realtimeSinceStartup;
             float minRealtime = Mathf.Max(MinSnapshotRealtimeSeconds, interval / 60f);
-            bool tickDue = snapshot == null || now - snapshot.BuiltTick >= interval;
-            bool realDue = realNow - lastSnapshotRealtime >= minRealtime;
 
-            if (force || snapshot == null || (tickDue && realDue))
+            if (snapshot == null)
+            {
+                // First access (map load, a fresh game, or after Invalidate) is synchronous.
+                // Later rebuilds are amortized by MapComponentUpdate.
+                BuildSnapshotSynchronous(realNow);
+                return snapshot;
+            }
+
+            if (snapshotJob != null)
+            {
+                return snapshot;
+            }
+
+            bool tickDue = now - snapshot.BuiltTick >= interval;
+            bool realDue = realNow - lastSnapshotRealtime >= minRealtime;
+            if (force || (tickDue && realDue))
             {
                 lastSnapshotRealtime = realNow;
+                CancelDemandBuild();
                 try
                 {
-                    snapshot = ArmorySnapshotBuilder.Build(map);
+                    snapshotJob = new ArmorySnapshotBuilder.SnapshotBuildJob(map);
                 }
                 catch (Exception exception)
                 {
-                    Log.Error("[Armory] Failed to build snapshot: " + exception);
-                    if (snapshot == null)
-                    {
-                        snapshot = new ArmorySnapshot
-                        {
-                            Map = map,
-                            BuiltTick = now,
-                            BuiltRealtime = realNow
-                        };
-                    }
-                    else
-                    {
-                        snapshot.BuiltTick = now;
-                        snapshot.BuiltRealtime = realNow;
-                    }
+                    snapshotJob = null;
+                    Log.Error("[Armory] Failed to start snapshot build: " + exception);
                 }
             }
 
@@ -85,33 +110,141 @@ namespace Armory
         }
 
         /// <summary>
-        /// Builds the Upgrades demand for a snapshot on first use. Demand is deliberately
-        /// separate from the combat snapshot: it is expensive, it is only read by the
-        /// Upgrades tab, and the planner does not need it.
+        /// Rebuilds immediately. Used for the first snapshot and by the debug actions,
+        /// which need fresh data in the same call rather than an amortized rebuild.
         /// </summary>
-        public void EnsureDemand(ArmorySnapshot snapshot)
+        public ArmorySnapshot RebuildSnapshotNow()
         {
-            if (snapshot == null || snapshot.DemandBuilt)
+            snapshotJob = null;
+            BuildSnapshotSynchronous(Time.realtimeSinceStartup);
+            return snapshot;
+        }
+
+        private void BuildSnapshotSynchronous(float realNow)
+        {
+            int now = Find.TickManager.TicksGame;
+            lastSnapshotRealtime = realNow;
+            try
+            {
+                snapshot = ArmorySnapshotBuilder.Build(map);
+            }
+            catch (Exception exception)
+            {
+                Log.Error("[Armory] Failed to build snapshot: " + exception);
+                if (snapshot == null)
+                {
+                    snapshot = new ArmorySnapshot
+                    {
+                        Map = map,
+                        BuiltTick = now,
+                        BuiltRealtime = realNow
+                    };
+                }
+            }
+            CancelDemandBuild();
+        }
+
+        private void StepSnapshotBuild()
+        {
+            if (snapshotJob == null)
             {
                 return;
             }
             try
             {
-                ArmorySnapshotBuilder.BuildDemand(snapshot);
+                if (!snapshotJob.Step(BuildStepBudgetSeconds))
+                {
+                    return;
+                }
+                snapshot = snapshotJob.Snapshot;
+                snapshotJob = null;
+                lastSnapshotRealtime = Time.realtimeSinceStartup;
+                CancelDemandBuild();
             }
             catch (Exception exception)
             {
-                // Mark it attempted so a broken demand build cannot retry on every GUI
-                // event; the next snapshot gets a fresh attempt.
+                snapshotJob = null;
+                // Do not retry every frame; keep the previous good snapshot and wait for
+                // the normal refresh interval.
+                lastSnapshotRealtime = Time.realtimeSinceStartup;
+                Log.Error("[Armory] Failed to build snapshot incrementally: " + exception);
+            }
+        }
+
+        /// <summary>
+        /// Starts the Upgrades demand build on first use. Demand is deliberately separate
+        /// from the combat snapshot: it is expensive, only the Upgrades tab reads it, and
+        /// the planner does not need it.
+        /// </summary>
+        public void EnsureDemand(ArmorySnapshot snapshot)
+        {
+            if (snapshot == null || snapshot.DemandBuilt || snapshotJob != null ||
+                !ReferenceEquals(snapshot, this.snapshot))
+            {
+                return;
+            }
+            if (demandJob != null)
+            {
+                if (ReferenceEquals(demandJob.Snapshot, snapshot))
+                {
+                    return;
+                }
+                demandJob = null;
+            }
+            try
+            {
+                demandJob = new ArmorySnapshotBuilder.DemandBuildJob(snapshot);
+            }
+            catch (Exception exception)
+            {
                 snapshot.Demand.Clear();
                 snapshot.DemandBuilt = true;
-                Log.Error("[Armory] Failed to build upgrade demand: " + exception);
+                Log.Error("[Armory] Failed to start demand build: " + exception);
             }
+        }
+
+        private void StepDemandBuild()
+        {
+            if (demandJob == null)
+            {
+                return;
+            }
+            if (!ReferenceEquals(demandJob.Snapshot, snapshot))
+            {
+                demandJob = null;
+                return;
+            }
+            try
+            {
+                if (demandJob.Step(BuildStepBudgetSeconds))
+                {
+                    demandJob = null;
+                }
+            }
+            catch (Exception exception)
+            {
+                ArmorySnapshot failed = demandJob.Snapshot;
+                demandJob = null;
+                if (failed != null)
+                {
+                    failed.Demand.Clear();
+                    failed.DemandBuilt = true;
+                }
+                Log.Error("[Armory] Failed to build upgrade demand incrementally: " + exception);
+            }
+        }
+
+        private void CancelDemandBuild()
+        {
+            demandJob = null;
         }
 
         public void Invalidate()
         {
             snapshot = null;
+            snapshotJob = null;
+            demandJob = null;
+            lastSnapshotRealtime = -1000f;
         }
 
         public static void LogSnapshot(ArmorySnapshot snapshot, string source)

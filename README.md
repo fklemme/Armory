@@ -585,9 +585,11 @@ settings only; no migration rewrites an existing `autoEquipEnabled` or
 the colony, not in mod settings.
 
 Snapshot rebuilding is deliberately throttled in real time as well as game
-ticks. The combat snapshot is small enough to rebuild while playing; the
-expensive Upgrades demand plan is built lazily only while the Upgrades tab is
-open. The header age is shown in real seconds.
+ticks. The combat snapshot is small enough to rebuild while playing, and both it
+and the expensive Upgrades demand plan are built incrementally over frames, so
+the previous complete snapshot stays visible while the header shows `updating`.
+The Upgrades tab shows `Calculating upgrade demand...` until its rows are ready.
+The header age is shown in real seconds.
 
 ---
 

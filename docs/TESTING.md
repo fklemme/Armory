@@ -152,17 +152,20 @@ Wait for the scaffold to finish and quit, then check the log for
 line. Do not run `Setup-LiveTest.ps1 -Launch` after editing the config: it will
 overwrite your changes.
 
-### Testing performance and lazy demand (0.12.0)
+### Testing performance, incremental builds and lazy demand (0.12.0)
 
 - With automatic equipping on and the Armory tab closed, run at Fast and
   Ultrafast. The combat snapshot should rebuild at most once per the configured
   real-time floor (default 2 s), not once per planner tick. The header age is in
   real seconds.
-- Open **Upgrades**. Demand rows should appear after a short one-time build. The
-  combat snapshot itself must not wait for demand; `BuildDemand` should run only
-  while this tab is open (or for the map-load diagnostic log).
-- Click **Refresh** while Upgrades is open and confirm the list rebuilds and the
-  rows are not duplicated.
+- While a refresh runs, the header should briefly read `updating`. The previous
+  list must stay visible and the game should not freeze for a whole snapshot
+  build. The same applies while the game is paused.
+- Open **Upgrades**. It may briefly show `Calculating upgrade demand...`; rows
+  should then appear without a single-frame stall. Demand must run only while
+  this tab is open (or for the map-load diagnostic log).
+- Click **Refresh** while Upgrades is open. The old demand job must be canceled,
+  the new snapshot must publish, and the rows must not be duplicated.
 - Turn automation off and leave the tab closed: no periodic snapshot rebuild
   should occur. Open the tab to refresh again.
 

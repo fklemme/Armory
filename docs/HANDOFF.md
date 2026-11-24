@@ -135,24 +135,44 @@ Changes:
 - The header age now reports real seconds since the last rebuild, matching the
   real-time refresh floor.
 
-Measured after the change on the same save: combat snapshot **~31.5 ms**; demand
+Stage 2 amortizes the remaining work:
+
+- `ArmorySnapshotBuilder.Build` and `BuildDemand` are synchronous wrappers
+  around `SnapshotBuildJob` and `DemandBuildJob`.
+- `ArmoryMapComponent.MapComponentUpdate` advances those jobs with a 2 ms
+  target per frame. The previous complete snapshot stays visible; the header
+  shows `updating`, and the Upgrades tab shows `Calculating upgrade demand...`
+  until its rows are ready.
+- A demand job is canceled when a newer snapshot replaces its snapshot, so the
+  UI never mixes old and new plans.
+- Jobs progress while the game is paused, so inspecting the Upgrades tab on a
+  paused colony still completes.
+- Debug actions use `RebuildSnapshotNow` because they need fresh data in the
+  same call.
+
+Measured after Stage 1 on the same save: combat snapshot **~31.5 ms**; demand
 **~47 ms**, built only while Upgrades is open. In the same 900-frame Ultrafast
-run, snapshot builds dropped from 98-101 to **4**. Debug and Release builds had
-the same timing before the change, so the fix is architectural rather than a
-compiler-setting difference.
+run, snapshot builds dropped from 98-101 to **4**. Stage 2 spreads the remaining
+31.5/47 ms across frames instead of running either in one main-thread call.
+Debug and Release builds had the same timing before the change, so the fix is
+architectural rather than a compiler-setting difference.
 
-Verified on an isolated copy of the current save at 1600x900, 1920x1080 (UI
-scale 1.0 and 1.25) and 3440x1440:
-
-- Rathat's default changed from machine pistol to anti-materiel rifle, the rifle
-  was restored as the hand, and the machine pistol remained a useful Sidearm 2.
-- Chef's unremembered sniper was remembered, set as the SS default, and restored.
-- Kruecke's no-gap Burngun was restored away and dropped.
-- Trebo's preferred melee weapon was set to the persona monosword.
-- With alignment off, no `AlignSimpleSidearms` writes occurred and Rathat stayed
-  on the machine pistol, as expected from the read-only behavior.
+Verified on an isolated copy of the current save:
+- Snapshot and demand jobs completed while the game was paused; demand rows
+  appeared without a single-frame stall.
+- Automated snapshots continued to advance at Ultrafast, and the Colonists tab
+  rendered from the latest complete snapshot.
+- Forced snapshots while Upgrades was open canceled the old demand job and built
+  the new snapshot and demand cleanly.
 - Build clean: 0 warnings, 0 errors. Screenshots refreshed for 0.12.0 at
   1920x1080 (16:9, UI scale 1.25).
+
+Earlier 0.12.0 alignment checks at 1600x900, 1920x1080 (UI scale 1.0/1.25) and
+3440x1440: Rathat's default moved from machine pistol to anti-materiel rifle and
+the pistol stayed a useful Sidearm 2; Chef's unremembered sniper was remembered,
+set as default and restored; Kruecke's no-gap Burngun was restored away and
+dropped; Trebo's preferred melee weapon became the persona monosword; with
+alignment off, no SS writes occurred.
 
 ---
 

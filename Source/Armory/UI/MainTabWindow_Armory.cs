@@ -191,9 +191,17 @@ namespace Armory
                 selectedCandidate = -1;
             }
 
-            string counts = string.Format("{0} colonists  |  {1} loose weapons  |  updated",
+            string counts = string.Format("{0} colonists  |  {1} loose weapons  |",
                 snapshot.Pawns.Count,
                 snapshot.Weapons.Count);
+            ArmoryMapComponent mapComponent = snapshot.Map == null
+                ? null
+                : snapshot.Map.GetComponent<ArmoryMapComponent>();
+            bool updating = mapComponent != null && mapComponent.SnapshotUpdating;
+            if (!updating)
+            {
+                counts += "  updated";
+            }
 
             bool previousWrap = Text.WordWrap;
             Text.WordWrap = false;
@@ -206,7 +214,7 @@ namespace Armory
                 ageRect.x - (rect.xMax - 540f) - 4f, rect.height);
             Widgets.Label(infoRect, counts);
             Text.Anchor = TextAnchor.MiddleLeft;
-            Widgets.Label(ageRect, FormatSnapshotAge(snapshot));
+            Widgets.Label(ageRect, updating ? "updating" : FormatSnapshotAge(snapshot));
             GUI.color = Color.white;
             Text.Anchor = TextAnchor.UpperLeft;
             Text.WordWrap = previousWrap;
@@ -3197,6 +3205,8 @@ namespace Armory
             {
                 component.EnsureDemand(snapshot);
             }
+            bool demandPending = component != null &&
+                                 (component.DemandUpdating || component.SnapshotUpdating);
 
             Widgets.DrawBoxSolid(area, new Color(0.12f, 0.12f, 0.12f));
             Rect inner = area.ContractedBy(8f);
@@ -3222,9 +3232,11 @@ namespace Armory
             if (demandView.Count == 0)
             {
                 string message = snapshot.Demand.Count == 0
-                    ? (WeaponCatalog.HasObtainable
-                        ? "Every colonist already has their best obtainable weapon for each slot."
-                        : "No obtainable weapon defs were found. Run Armory > Log weapon snapshot and check the log.")
+                    ? (demandPending
+                        ? "Calculating upgrade demand..."
+                        : (WeaponCatalog.HasObtainable
+                            ? "Every colonist already has their best obtainable weapon for each slot."
+                            : "No obtainable weapon defs were found. Run Armory > Log weapon snapshot and check the log."))
                     : "No upgrade rows match this role/filter. Enable Show owned or choose All.";
                 GUI.color = new Color(0.72f, 0.72f, 0.72f);
                 Widgets.Label(new Rect(inner.x, inner.y + 52f, inner.width, 24f), message);

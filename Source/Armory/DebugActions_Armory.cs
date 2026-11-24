@@ -20,7 +20,7 @@ namespace Armory
                 Log.Warning("[Armory] no ArmoryMapComponent on this map.");
                 return;
             }
-            ArmoryMapComponent.LogSnapshot(component.GetSnapshot(true), "debug action");
+            ArmoryMapComponent.LogSnapshot(component.RebuildSnapshotNow(), "debug action");
         }
 
         [DebugAction("Armory", "Unforbid loose weapons", allowedGameStates = AllowedGameStates.PlayingOnMap)]
@@ -37,7 +37,7 @@ namespace Armory
                 return;
             }
 
-            ArmorySnapshot snapshot = component.GetSnapshot(true);
+            ArmorySnapshot snapshot = component.RebuildSnapshotNow();
             int count = 0;
             for (int i = 0; i < snapshot.Weapons.Count; i++)
             {

@@ -130,6 +130,9 @@ colonist, minus what the colony already owns. It answers "what could we make,
 research, or buy next?" instead of "who would pick up the leftovers on the
 floor?"
 
+This demand plan is calculated lazily while the Upgrades tab is open. The
+combat snapshot used by the planner does not build or carry it.
+
 Stuffable weapons are split by material, so a steel knife and a plasteel knife
 are separate rows with their own score, cost and owned count. This makes the
 resource trade-off explicit: a plasteel knife may score higher but cost 75
@@ -571,7 +574,7 @@ All settings are under **Options → Mod settings → Armory**. The page scrolls
 | Hand candidates shown per colonist | Auto | 1–50 | Auto = 15 without Simple Sidearms, 5 with it |
 | Sidearm candidates shown per colonist | Auto | 1-50 | Auto = 5; Simple Sidearms only |
 | Show blocked candidates by default | on | — | Include candidates that cannot be equipped now |
-| Snapshot refresh interval | 120 ticks | 30–600 | How often the lists recalculate while open |
+| Snapshot refresh interval | 120 ticks | 30-600 | How often the combat lists recalculate; rebuilds are capped to one per the same number of real seconds, so game speed cannot multiply the cost. Upgrades demand is only calculated while that tab is open |
 | Write a persistent diagnostic log | on | — | Rolling per-session log in `ArmoryLogs`; newest five kept |
 | Also write the verbose snapshot to `Player.log` | off | — | One-time map-load snapshot in `Player.log` |
 
@@ -580,6 +583,11 @@ and range/variety migrations. The 0.9.0 automation defaults apply to new
 settings only; no migration rewrites an existing `autoEquipEnabled` or
 `manageSidearms` value. Per-pawn ranged-role and hand-type overrides are saved in
 the colony, not in mod settings.
+
+Snapshot rebuilding is deliberately throttled in real time as well as game
+ticks. The combat snapshot is small enough to rebuild while playing; the
+expensive Upgrades demand plan is built lazily only while the Upgrades tab is
+open. The header age is shown in real seconds.
 
 ---
 

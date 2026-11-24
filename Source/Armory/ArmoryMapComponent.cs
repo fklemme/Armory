@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Armory.Compatibility;
 using RimWorld;
+using UnityEngine;
 using Verse;
 
 namespace Armory
@@ -11,6 +12,9 @@ namespace Armory
     {
         private ArmorySnapshot snapshot;
         private bool startupDiagnosticDone;
+        private float lastSnapshotRealtime = -1000f;
+
+        private const float MinSnapshotRealtimeSeconds = 1f;
 
         public ArmoryMapComponent(Map map) : base(map)
         {
@@ -45,9 +49,14 @@ namespace Armory
         {
             int now = Find.TickManager.TicksGame;
             int interval = ArmoryMod.Settings == null ? 120 : ArmoryMod.Settings.scanIntervalTicks;
+            float realNow = Time.realtimeSinceStartup;
+            float minRealtime = Mathf.Max(MinSnapshotRealtimeSeconds, interval / 60f);
+            bool tickDue = snapshot == null || now - snapshot.BuiltTick >= interval;
+            bool realDue = realNow - lastSnapshotRealtime >= minRealtime;
 
-            if (force || snapshot == null || now - snapshot.BuiltTick >= interval)
+            if (force || snapshot == null || (tickDue && realDue))
             {
+                lastSnapshotRealtime = realNow;
                 try
                 {
                     snapshot = ArmorySnapshotBuilder.Build(map);
@@ -57,16 +66,47 @@ namespace Armory
                     Log.Error("[Armory] Failed to build snapshot: " + exception);
                     if (snapshot == null)
                     {
-                        snapshot = new ArmorySnapshot { Map = map, BuiltTick = now };
+                        snapshot = new ArmorySnapshot
+                        {
+                            Map = map,
+                            BuiltTick = now,
+                            BuiltRealtime = realNow
+                        };
                     }
                     else
                     {
                         snapshot.BuiltTick = now;
+                        snapshot.BuiltRealtime = realNow;
                     }
                 }
             }
 
             return snapshot;
+        }
+
+        /// <summary>
+        /// Builds the Upgrades demand for a snapshot on first use. Demand is deliberately
+        /// separate from the combat snapshot: it is expensive, it is only read by the
+        /// Upgrades tab, and the planner does not need it.
+        /// </summary>
+        public void EnsureDemand(ArmorySnapshot snapshot)
+        {
+            if (snapshot == null || snapshot.DemandBuilt)
+            {
+                return;
+            }
+            try
+            {
+                ArmorySnapshotBuilder.BuildDemand(snapshot);
+            }
+            catch (Exception exception)
+            {
+                // Mark it attempted so a broken demand build cannot retry on every GUI
+                // event; the next snapshot gets a fresh attempt.
+                snapshot.Demand.Clear();
+                snapshot.DemandBuilt = true;
+                Log.Error("[Armory] Failed to build upgrade demand: " + exception);
+            }
         }
 
         public void Invalidate()
@@ -79,6 +119,20 @@ namespace Armory
             if (snapshot == null)
             {
                 return;
+            }
+            if (!snapshot.DemandBuilt)
+            {
+                try
+                {
+                    ArmorySnapshotBuilder.BuildDemand(snapshot);
+                }
+                catch (Exception exception)
+                {
+                    snapshot.Demand.Clear();
+                    snapshot.DemandBuilt = true;
+                    Log.Error("[Armory] Failed to build demand for the snapshot log: " +
+                              exception);
+                }
             }
             SnapshotLog(string.Format(
                 "[Armory] {0} (world {1}): {2} colonists, {3} loose weapons, {4} demand rows at tick {5}",

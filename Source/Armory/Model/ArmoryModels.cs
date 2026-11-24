@@ -199,6 +199,37 @@ namespace Armory
         public ThingWithComps Current;
         public float CurrentScore;
 
+        private readonly Dictionary<int, float> scoreCache = new Dictionary<int, float>();
+        private PawnFitContext scoreCacheContext;
+
+        /// <summary>
+        /// Scores a weapon for this pawn once per analysis context. Hand, sidearm and
+        /// carried-weapon checks ask for the same weapons repeatedly; reuse the result
+        /// instead of rebuilding the 43-distance profile each time.
+        /// </summary>
+        public float CachedScore(PawnFitContext context, ThingWithComps weapon)
+        {
+            if (context == null || weapon == null)
+            {
+                return 0f;
+            }
+            if (!ReferenceEquals(scoreCacheContext, context))
+            {
+                scoreCache.Clear();
+                scoreCacheContext = context;
+            }
+
+            int id = weapon.thingIDNumber;
+            float score;
+            if (scoreCache.TryGetValue(id, out score))
+            {
+                return score;
+            }
+            score = CombatScoring.Compute(context, weapon);
+            scoreCache[id] = score;
+            return score;
+        }
+
         /// <summary>
         /// The carried weapon that logically fills the hand slot. This remains the hand
         /// while Simple Sidearms temporarily draws a sidearm.
@@ -784,9 +815,16 @@ namespace Armory
     {
         public Map Map;
         public int BuiltTick;
+        public float BuiltRealtime;
         public readonly List<WeaponInfo> Weapons = new List<WeaponInfo>();
         public readonly List<PawnAnalysis> Pawns = new List<PawnAnalysis>();
         public readonly List<WeaponAnalysis> WeaponRows = new List<WeaponAnalysis>();
         public readonly List<DemandRow> Demand = new List<DemandRow>();
+
+        /// <summary>
+        /// True once the Upgrades demand was built for this snapshot. Demand is expensive
+        /// and the planner never reads it, so it is built lazily by the Upgrades tab.
+        /// </summary>
+        public bool DemandBuilt;
     }
 }

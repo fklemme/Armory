@@ -231,7 +231,7 @@ namespace Armory
 
         private static string FormatSnapshotAge(ArmorySnapshot snapshot)
         {
-            float age = (Find.TickManager.TicksGame - snapshot.BuiltTick) / 60f;
+            float age = Time.realtimeSinceStartup - snapshot.BuiltRealtime;
             return age < 1f ? "just now" : string.Format("{0:0}s ago", age);
         }
 
@@ -3189,6 +3189,15 @@ namespace Armory
 
         private void DrawDemand(Rect area, ArmorySnapshot snapshot)
         {
+            Map map = Find.CurrentMap;
+            ArmoryMapComponent component = map == null
+                ? null
+                : map.GetComponent<ArmoryMapComponent>();
+            if (component != null)
+            {
+                component.EnsureDemand(snapshot);
+            }
+
             Widgets.DrawBoxSolid(area, new Color(0.12f, 0.12f, 0.12f));
             Rect inner = area.ContractedBy(8f);
 

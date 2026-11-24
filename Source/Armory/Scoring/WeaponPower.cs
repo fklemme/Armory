@@ -15,6 +15,33 @@ namespace Armory
         private static bool meleeArmorPenResolved;
         private const float DisplayScale = 10f;
 
+        private sealed class ReferenceComparer : IEqualityComparer<ThingWithComps>
+        {
+            public static readonly ReferenceComparer Instance = new ReferenceComparer();
+
+            public bool Equals(ThingWithComps x, ThingWithComps y)
+            {
+                return ReferenceEquals(x, y);
+            }
+
+            public int GetHashCode(ThingWithComps obj)
+            {
+                return System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+            }
+        }
+
+        private static readonly Dictionary<ThingWithComps, RangedMetrics> metricsCache =
+            new Dictionary<ThingWithComps, RangedMetrics>(ReferenceComparer.Instance);
+
+        /// <summary>
+        /// Clears per-build ranged metrics. Called at the start of each snapshot so a
+        /// changed weapon or probe cannot keep stale numbers.
+        /// </summary>
+        public static void ResetMetricsCache()
+        {
+            metricsCache.Clear();
+        }
+
         /// <summary>Ranged numbers shared by the display power and the range profile.</summary>
         public sealed class RangedMetrics
         {
@@ -214,6 +241,10 @@ namespace Armory
             {
                 return false;
             }
+            if (metricsCache.TryGetValue(weapon, out metrics))
+            {
+                return true;
+            }
 
             VerbProperties verb = PrimaryVerb(def, weapon);
             if (verb == null || verb.defaultProjectile == null ||
@@ -239,6 +270,7 @@ namespace Armory
                            StatValue(request, StatDefOf.RangedWeapon_ArmorPenetrationMultiplier),
                 Situational = SituationalMultiplier(projectile)
             };
+            metricsCache[weapon] = metrics;
             return true;
         }
 

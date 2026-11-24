@@ -292,9 +292,13 @@ namespace Armory
 
             listing.GapLine();
             listing.Label("Performance");
-            listing.Label(string.Format("Snapshot refresh interval: {0} ticks ({1:0.0}s)", scanIntervalTicks, scanIntervalTicks / 60f));
+            listing.Label(string.Format("Snapshot refresh interval: {0} ticks ({1:0.0}s game time)",
+                scanIntervalTicks, scanIntervalTicks / 60f));
             scanIntervalTicks = Mathf.RoundToInt(listing.Slider(scanIntervalTicks, 30f, 600f));
-            listing.Label("How often Armory recalculates the lists while its window is open.");
+            float minRealtime = Mathf.Max(1f, scanIntervalTicks / 60f);
+            listing.Label(string.Format(
+                "The combat snapshot is rebuilt at most once per {0:0.0}s real time, so faster game speeds do not multiply the cost. Armory recalculates the Upgrades demand only while that tab is open.",
+                minRealtime));
 
             listing.GapLine();
             listing.Label("Diagnostics");

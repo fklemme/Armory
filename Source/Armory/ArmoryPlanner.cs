@@ -645,7 +645,7 @@ namespace Armory
                 {
                     continue;
                 }
-                float score = CombatScoring.Compute(context, weapon, out _);
+                float score = CombatScoring.Compute(context, weapon);
                 if (worst == null || score < worstScore)
                 {
                     worst = weapon;

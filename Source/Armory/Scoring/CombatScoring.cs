@@ -60,6 +60,7 @@ namespace Armory
                 ctx.PreferredRange = RoleCenter(overrideRole);
                 ctx.RoleOverridden = true;
                 ctx.CombatRoleSource = "manual override";
+                BuildRangeWeights(ctx);
                 return;
             }
 
@@ -70,13 +71,42 @@ namespace Armory
             ctx.PreferredRange = preferred;
             ctx.RoleOverridden = false;
             ctx.CombatRoleSource = "auto (reach " + reach + "t)";
+            BuildRangeWeights(ctx);
+        }
+
+        private static void BuildRangeWeights(PawnFitContext ctx)
+        {
+            float sigma = SigmaFor(ctx.CombatRole);
+            ctx.RangeWeights = new float[MaxDistance + 1];
+            float sum = 0f;
+            for (int distance = MinDistance; distance <= MaxDistance; distance++)
+            {
+                float weight = Mathf.Exp(
+                    -0.5f * Mathf.Pow((distance - ctx.PreferredRange) / sigma, 2f));
+                ctx.RangeWeights[distance] = weight;
+                sum += weight;
+            }
+            ctx.RangeWeightSum = sum;
         }
 
         /// <summary>
         /// Scores one weapon for one pawn. The score is expected DPS over the pawn's
         /// preferred distance band, multiplied by non-accuracy pawn fit and variety.
+        /// This bulk path allocates no ledger text.
         /// </summary>
+        public static float Compute(PawnFitContext ctx, ThingWithComps weapon)
+        {
+            return ComputeInternal(ctx, weapon, false, out _);
+        }
+
+        /// <summary>Detail path for the UI; builds the human-readable ledger.</summary>
         public static float Compute(PawnFitContext ctx, ThingWithComps weapon, out string ledger)
+        {
+            return ComputeInternal(ctx, weapon, true, out ledger);
+        }
+
+        private static float ComputeInternal(PawnFitContext ctx, ThingWithComps weapon,
+            bool detailed, out string ledger)
         {
             ledger = null;
             if (ctx == null || weapon == null || weapon.def == null)
@@ -87,15 +117,22 @@ namespace Armory
             float affinity = Affinity(ctx.Pawn, weapon.def);
             if (!weapon.def.IsRangedWeapon)
             {
-                string fitLedger;
-                float meleeFit = PawnFit.Compute(ctx, weapon, out fitLedger);
-                float meleeScore = WeaponPower.Get(weapon, null) * meleeFit * affinity;
-                ledger = fitLedger;
-                if (affinity != 1f)
+                float meleeFit;
+                if (detailed)
                 {
-                    ledger += "\n" + string.Format("personal preference x{0:0.00}", affinity);
+                    string fitLedger;
+                    meleeFit = PawnFit.Compute(ctx, weapon, out fitLedger);
+                    ledger = fitLedger;
+                    if (affinity != 1f)
+                    {
+                        ledger += "\n" + string.Format("personal preference x{0:0.00}", affinity);
+                    }
                 }
-                return meleeScore;
+                else
+                {
+                    meleeFit = PawnFit.Compute(ctx, weapon);
+                }
+                return WeaponPower.Get(weapon, null) * meleeFit * affinity;
             }
 
             WeaponPower.RangedMetrics metrics;
@@ -104,45 +141,55 @@ namespace Armory
                 return 0f;
             }
 
-            float sigma = SigmaFor(ctx.CombatRole);
             float rawDps = metrics.RawDps(ctx.Aim);
             float weighted = 0f;
-            float weights = 0f;
             for (int distance = MinDistance; distance <= MaxDistance; distance++)
             {
-                float weight = Mathf.Exp(
-                    -0.5f * Mathf.Pow((distance - ctx.PreferredRange) / sigma, 2f));
-                weights += weight;
                 if (distance > metrics.Range || distance < metrics.MinRange)
                 {
                     continue;
                 }
 
+                float weight = ctx.RangeWeights == null ? 0f : ctx.RangeWeights[distance];
                 float weaponHit = metrics.Verb.GetHitChanceFactor(weapon, distance);
                 float pawnHit = ctx.AimAt(distance);
                 weighted += weight * rawDps * weaponHit * pawnHit;
             }
 
-            float profile = weights > 0.01f ? weighted / weights : 0f;
+            float profile = ctx.RangeWeightSum > 0.01f
+                ? weighted / ctx.RangeWeightSum
+                : 0f;
+            float fit;
             string fitText;
-            float fit = PawnFit.Compute(ctx, weapon, out fitText);
+            if (detailed)
+            {
+                fit = PawnFit.Compute(ctx, weapon, out fitText);
+            }
+            else
+            {
+                fit = PawnFit.Compute(ctx, weapon);
+                fitText = null;
+            }
             float support = metrics.Burst >= SupportBurstThreshold ? SupportMultiplier : 1f;
             float score = profile * (1f + metrics.ArmorPen) * metrics.Situational *
                           fit * support * affinity;
 
-            ledger = string.Format("role {0}, prefers {1}t; profile {2:0.0} dps",
-                Label(ctx.CombatRole), ctx.PreferredRange, profile);
-            if (!string.IsNullOrEmpty(fitText))
+            if (detailed)
             {
-                ledger += "\n" + fitText;
-            }
-            if (metrics.Burst >= SupportBurstThreshold)
-            {
-                ledger += string.Format("\nsupport weapon x{0:0.00}", SupportMultiplier);
-            }
-            if (affinity != 1f)
-            {
-                ledger += string.Format("\npersonal preference x{0:0.00}", affinity);
+                ledger = string.Format("role {0}, prefers {1}t; profile {2:0.0} dps",
+                    Label(ctx.CombatRole), ctx.PreferredRange, profile);
+                if (!string.IsNullOrEmpty(fitText))
+                {
+                    ledger += "\n" + fitText;
+                }
+                if (metrics.Burst >= SupportBurstThreshold)
+                {
+                    ledger += string.Format("\nsupport weapon x{0:0.00}", SupportMultiplier);
+                }
+                if (affinity != 1f)
+                {
+                    ledger += string.Format("\npersonal preference x{0:0.00}", affinity);
+                }
             }
             return score * DisplayScale;
         }

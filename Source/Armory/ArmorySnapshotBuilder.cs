@@ -12,10 +12,12 @@ namespace Armory
     {
         public static ArmorySnapshot Build(Map map)
         {
+            WeaponPower.ResetMetricsCache();
             ArmorySnapshot snapshot = new ArmorySnapshot
             {
                 Map = map,
-                BuiltTick = Find.TickManager.TicksGame
+                BuiltTick = Find.TickManager.TicksGame,
+                BuiltRealtime = Time.realtimeSinceStartup
             };
 
             Dictionary<int, float> powerCache = new Dictionary<int, float>();
@@ -169,7 +171,8 @@ namespace Armory
                 snapshot.WeaponRows.Add(row);
             }
 
-            BuildDemand(snapshot);
+            // Demand is built lazily by the Upgrades tab. The planner never reads it, and
+            // rebuilding it on every gameplay snapshot was the largest source of stalls.
             return snapshot;
         }
 
@@ -297,7 +300,7 @@ namespace Armory
 
             if (analysis.Current != null)
             {
-                analysis.CurrentScore = CombatScoring.Compute(context, analysis.Current, out _);
+                analysis.CurrentScore = analysis.CachedScore(context, analysis.Current);
             }
 
             analysis.SidearmState = SimpleSidearmsAdapter.GetState(pawn);
@@ -329,8 +332,8 @@ namespace Armory
             analysis.LogicalHand = LogicalHandFor(analysis, context);
             if (analysis.LogicalHand != null)
             {
-                analysis.LogicalHandScore = CombatScoring.Compute(
-                    context, analysis.LogicalHand, out _);
+                analysis.LogicalHandScore = analysis.CachedScore(
+                    context, analysis.LogicalHand);
             }
             ThingWithComps plannedHand = analysis.LogicalHand;
             analysis.PlannedHandRemembered = plannedHand == null ||
@@ -377,7 +380,7 @@ namespace Armory
                 Candidate candidate = new Candidate
                 {
                     Weapon = info,
-                    Score = CombatScoring.Compute(context, info.Thing, out _),
+                    Score = analysis.CachedScore(context, info.Thing),
                     Blocker = reason,
                     Hard = hard,
                     Ledger = null
@@ -581,7 +584,7 @@ namespace Armory
                 {
                     continue;
                 }
-                float score = CombatScoring.Compute(context, weapon, out _);
+                float score = analysis.CachedScore(context, weapon);
                 if (score > analysis.BestCarriedBackupScore)
                 {
                     analysis.BestCarriedBackupScore = score;
@@ -610,7 +613,7 @@ namespace Armory
                 {
                     continue;
                 }
-                float score = CombatScoring.Compute(context, weapon, out _);
+                float score = analysis.CachedScore(context, weapon);
                 if (score > analysis.BestCarriedSidearmTwoScore)
                 {
                     analysis.BestCarriedSidearmTwoScore = score;
@@ -640,7 +643,7 @@ namespace Armory
                 {
                     continue;
                 }
-                float score = CombatScoring.Compute(context, weapon, out _);
+                float score = analysis.CachedScore(context, weapon);
                 if (best == null || score > bestScore)
                 {
                     best = weapon;
@@ -668,7 +671,7 @@ namespace Armory
                     {
                         continue;
                     }
-                    float score = CombatScoring.Compute(context, weapon, out _);
+                    float score = analysis.CachedScore(context, weapon);
                     if (best == null || score > bestScore)
                     {
                         best = weapon;
@@ -744,7 +747,7 @@ namespace Armory
                 }
 
                 bool alreadyCarried = analysis.AlreadyCarries(info.Thing);
-                float score = CombatScoring.Compute(context, info.Thing, out _);
+                float score = analysis.CachedScore(context, info.Thing);
                 SidearmCandidate candidate = new SidearmCandidate
                 {
                     Weapon = info,
@@ -830,12 +833,11 @@ namespace Armory
                     continue;
                 }
 
-                float score = CombatScoring.Compute(context, info.Thing, out _);
+                // Sidearm 2 sorts by coverage (SlotScore), not by the generic combat score.
                 SidearmCandidate candidate = new SidearmCandidate
                 {
                     Weapon = info,
                     Slot = WeaponSlot.Sidearm2,
-                    Score = score,
                     Blocker = reason
                 };
                 if (!candidate.Ready && analysis.Available &&
@@ -923,7 +925,7 @@ namespace Armory
                 {
                     analysis.CarriedWeapons.Add(weapon);
                 }
-                float score = CombatScoring.Compute(context, weapon, out _);
+                float score = analysis.CachedScore(context, weapon);
                 string unusableReason;
                 bool unusableHard;
                 bool usable = Eligibility.CanUseCarriedWeapon(pawn, weapon,
@@ -955,7 +957,7 @@ namespace Armory
             {
                 return;
             }
-            float score = CombatScoring.Compute(context, weapon, out _);
+            float score = analysis.CachedScore(context, weapon);
             if (score > analysis.BestCarriedPrimaryScore)
             {
                 analysis.BestCarriedPrimaryScore = score;
@@ -969,8 +971,14 @@ namespace Armory
         /// or already owned), then the owned copies of that def are subtracted. That turns
         /// the tab into a build/buy/research plan instead of a leftover-stock report.
         /// </summary>
-        private static void BuildDemand(ArmorySnapshot snapshot)
+        public static void BuildDemand(ArmorySnapshot snapshot)
         {
+            if (snapshot == null)
+            {
+                return;
+            }
+            snapshot.Demand.Clear();
+            snapshot.DemandBuilt = true;
             Dictionary<WeaponVariantKey, int> owned = new Dictionary<WeaponVariantKey, int>();
             Dictionary<WeaponVariantKey, int> forbidden = new Dictionary<WeaponVariantKey, int>();
             Dictionary<WeaponVariantKey, ThingWithComps> bestOwned =
@@ -1278,15 +1286,24 @@ namespace Armory
             float required = baseline * (1f + threshold);
             float bestCraft = 0f;
             float bestResearch = 0f;
+            float[] craftScores = new float[craftSources.Count];
+            float[] researchScores = new float[researchSources.Count];
 
+            // Score each variant once. The old flow scored the whole craft and research
+            // lists twice to find the maximum and then emit the rows; the candidates are
+            // distinct variants and the planned-count soft cap is per variant, so the
+            // first-pass scores are safe to reuse.
             for (int i = 0; i < craftSources.Count; i++)
             {
                 float score;
                 if (TryScoreCandidate(pawn, context, craftSources[i], hand, required,
-                        plannedCounts, variety, out score) &&
-                    score > bestCraft)
+                        plannedCounts, variety, out score))
                 {
-                    bestCraft = score;
+                    craftScores[i] = score;
+                    if (score > bestCraft)
+                    {
+                        bestCraft = score;
+                    }
                 }
             }
 
@@ -1295,18 +1312,20 @@ namespace Armory
             {
                 float score;
                 if (TryScoreCandidate(pawn, context, researchSources[i], hand, researchRequired,
-                        plannedCounts, variety, out score) &&
-                    score > bestResearch)
+                        plannedCounts, variety, out score))
                 {
-                    bestResearch = score;
+                    researchScores[i] = score;
+                    if (score > bestResearch)
+                    {
+                        bestResearch = score;
+                    }
                 }
             }
 
             for (int i = 0; i < craftSources.Count; i++)
             {
-                float score;
-                if (!TryScoreCandidate(pawn, context, craftSources[i], hand, required,
-                        plannedCounts, variety, out score))
+                float score = craftScores[i];
+                if (score <= 0f)
                 {
                     continue;
                 }
@@ -1318,9 +1337,8 @@ namespace Armory
 
             for (int i = 0; i < researchSources.Count; i++)
             {
-                float score;
-                if (!TryScoreCandidate(pawn, context, researchSources[i], hand, researchRequired,
-                        plannedCounts, variety, out score))
+                float score = researchScores[i];
+                if (score <= 0f)
                 {
                     continue;
                 }
@@ -1514,7 +1532,7 @@ namespace Armory
                 }
             }
 
-            score = CombatScoring.Compute(context, variant.Probe, out _);
+            score = CombatScoring.Compute(context, variant.Probe);
             if (variety > 0.001f && plannedCounts != null)
             {
                 int count;

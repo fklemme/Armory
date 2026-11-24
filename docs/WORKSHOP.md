@@ -5,7 +5,9 @@ and updated to 0.10.8 on 21 November 2026; its page is being made public.
 0.12.0 is not uploaded yet. Any remaining Steam automated content check is
 external. 0.12.0 aligns Simple Sidearms' per-pawn default ranged / preferred
 melee weapon with Armory's hand, so the white default dots and equipped-first
-gizmo icon match the Hand slot. 0.11.0 added full sidearm loadouts
+gizmo icon match the Hand slot. It also moves the expensive Upgrades demand
+calculation out of the normal refresh path and caps refresh frequency in real
+time. 0.11.0 added full sidearm loadouts
 with Hand, Sidearm 1 and optional ranged Sidearm 2 management. 0.10.0 added
 typed hands,
 passion-based role assignment and automatic hand-type alignment; 0.10.1

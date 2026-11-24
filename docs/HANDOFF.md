@@ -110,6 +110,37 @@ Implemented:
   `N colonists | M loose weapons | updated` text no longer shifts left and right
   as the age text changes width.
 
+### Performance stabilization (same 0.12.0 cycle)
+
+Profiling on the current save (12 colonists, 38 loose weapons, 62 demand rows)
+showed one full snapshot at about **120 ms**, with **80 ms** in the Upgrades
+demand plan and **40 ms** in pawn analysis. The planner itself was only about
+0.2 ms. At default settings the game therefore rebuilt a full snapshot every 250
+ticks: about every 1.4 s at Fast and several times per second at Ultrafast.
+
+Changes:
+
+- The combat snapshot no longer builds demand. The Upgrades tab builds it lazily
+  on first use; the planner never reads it. The map-load diagnostic snapshot
+  still builds it once for the log.
+- Snapshot rebuilds now have a real-time floor of
+  `max(1 s, scanIntervalTicks / 60)` so game speed cannot multiply the rebuild
+  frequency.
+- Bulk scoring no longer allocates ledger text; the UI detail path keeps it.
+- Per-pawn scores, per-build ranged metrics and Gaussian distance weights are
+  cached instead of recalculated for every slot and weapon.
+- Demand scores each craft/research variant once instead of twice.
+- Sidearm 2 candidates use coverage score (SlotScore) and no longer run a second
+  unrelated combat-score pass.
+- The header age now reports real seconds since the last rebuild, matching the
+  real-time refresh floor.
+
+Measured after the change on the same save: combat snapshot **~31.5 ms**; demand
+**~47 ms**, built only while Upgrades is open. In the same 900-frame Ultrafast
+run, snapshot builds dropped from 98-101 to **4**. Debug and Release builds had
+the same timing before the change, so the fix is architectural rather than a
+compiler-setting difference.
+
 Verified on an isolated copy of the current save at 1600x900, 1920x1080 (UI
 scale 1.0 and 1.25) and 3440x1440:
 

@@ -42,6 +42,12 @@ namespace Armory
         /// </summary>
         public float[] AimCurve;
 
+        /// <summary>Gaussian distance weights for this pawn's preferred range and role.</summary>
+        public float[] RangeWeights;
+
+        /// <summary>Sum of <see cref="RangeWeights"/>; reused for every weapon.</summary>
+        public float RangeWeightSum;
+
         public static PawnFitContext Create(Pawn pawn)
         {
             PawnFitContext context = new PawnFitContext

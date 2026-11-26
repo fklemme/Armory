@@ -181,7 +181,7 @@ overwrite your changes.
 - Check at 1920x1080 with UI scale 1.0 and 1.25. The Workshop gallery uses 1.25
   for legibility; both scales use the same 1280x720 window layout.
 
-### Testing sidearm loadouts (0.11.x-0.12.0)
+### Testing sidearm loadouts (0.11.x-0.12.1)
 
 Use the isolated save with Simple Sidearms enabled. The test config should have
 three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
@@ -231,13 +231,13 @@ three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
 - **Capacity/mass:** a heavy candidate must show the Simple Sidearms mass
   blocker. If no slot is free, the pawn still keeps Sidearm 1 and the UI explains
   why Sidearm 2 is empty.
-- **Blocked but useful Sidearm 2 (0.12.0):** with a heavy range-gap candidate
+- **Blocked but useful Sidearm 2 (0.12.1):** with a heavy range-gap candidate
   (for example, a carbine) and lighter weapons that add no coverage, the compact
   row and status show `No usable Sidearm 2`. The detail list must put the blocked
   carbine first with `Too heavy for a ranged sidearm` (or the SS blocker) and its
   gain, then show the ready no-gain weapons as `No useful gap`, not `Can equip`.
   Hovering the compact Sidearm 2 line must name the blocked complement and why.
-- **New melee colonist with extra melee weapons (0.12.0):** load a save where a
+- **New melee colonist with extra melee weapons (0.12.1):** load a save where a
   melee colonist joins with a hand weapon plus another melee weapon and an
   SS-remembered equippable non-weapon (for example Beer). After a planner pass,
   the extra melee weapon and the equippable non-weapon must be dropped, their SS

@@ -1,4 +1,4 @@
-# Sidearm Loadouts and Simple Sidearms Hand Alignment (0.11.x-0.12.0)
+# Sidearm Loadouts and Simple Sidearms Hand Alignment (0.11.x-0.12.1)
 
 Design and decision record for Armory's sidearm management.
 
@@ -200,11 +200,12 @@ Sidearm 2 remains empty with the Simple Sidearms reason.
 
 ## Version
 
-This is **0.11.x-0.12.0**, the sidearm-loadout and SS hand-alignment milestone.
+This is **0.11.x-0.12.1**, the sidearm-loadout and SS hand-alignment milestone.
 0.11.0 shipped reconciliation, rename, multi-line UI, Sidearm 2 selection and
 demands together. 0.11.1 fixed a sidearm left in hand outside combat and a stale
 Sidearm 2 whose range gap disappeared. 0.12.0 aligns SS's per-pawn default
-ranged / preferred melee weapon with the Armory hand.
+ranged / preferred melee weapon with the Armory hand. 0.12.1 clarifies blocked
+Sidearm 2 candidates and cleans extra melee / non-weapon SS sidearms.
 
 ## Decisions
 
@@ -313,3 +314,20 @@ Live-tested on the current save:
 - Trebo: preferred melee weapon set to the persona monosword.
 - With alignment off: no alignment writes, Rathat stayed on the machine pistol.
 - Build clean: 0 warnings, 0 errors. Screenshots refreshed for 0.12.0.
+
+## 0.12.1 follow-up: cleanup and Sidearm 2 clarity
+
+- Sidearm 2 detail rows put gap-closing candidates first, even when Simple
+  Sidearms blocks them. Ready weapons with no coverage show `No useful gap`
+  instead of `Can equip`, and the compact tooltip names the best blocked
+  complement and its SS blocker.
+- Melee colonists now drop melee weapons beyond the hand. The best carried hand
+  candidate is protected.
+- Armory cleans SS memories for non-Armory items. An equippable melee/ranged item
+  (for example a modded beer bottle) is dropped from the SS sidearm set and its
+  memory entry cleared; a non-equippable remembered item is only forgotten and
+  stays in inventory. Work tools, fire extinguishers and non-equippable
+  stat-boost items remain protected.
+- Live-tested on the current save: Triss lost an extra Steel knife and an
+  SS-remembered Beer sidearm in one planner cycle, leaving Monosword / Dual
+  Agony. Build clean: 0 warnings, 0 errors.

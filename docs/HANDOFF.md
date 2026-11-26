@@ -1,8 +1,8 @@
 # Handoff / project state
 
-**Snapshot:** Armory **0.12.0**, RimWorld **1.6.4871**.
+**Snapshot:** Armory **0.12.1**, RimWorld **1.6.4871**.
 Build is clean (0 warnings, 0 errors). No test hooks remain in source.
-Git repository on `main`; 0.2.3 through 0.12.0 are committed; `v0.6.7-stable`
+Git repository on `main`; 0.2.3 through 0.12.1 are committed; `v0.6.7-stable`
 tags the last pre-Demand-rework build.
 
 **Links:** [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224) ·
@@ -36,11 +36,13 @@ Milestones 0-6 are implemented:
   ranged / preferred melee weapon to the Armory hand and remembers that hand
   through SS's own API, so the white default dots and equipped-first gizmo icon
   match the Armory Hand slot. Forced states and manual pauses still win.
+- **0.12.1 patch**: clearer Sidearm 2 candidate ordering and cleanup of extra
+  melee weapons and non-weapon SS sidearms.
 
 **Next:** polish and release prep. Remaining work is container scanning,
 auto-haul, raid arming, localization, and Workshop screenshots/updates. The
 Workshop item was created with 0.9.2 and updated to 0.10.8; its page is being
-made public. 0.12.0 is not uploaded yet. Upload once the private test is good
+made public. 0.12.1 is not uploaded yet. Upload once the private test is good
 enough.
 0.10.0 added the typed hand model, passion-based role assignment and automatic
 hand-type alignment; 0.10.1 polished the UI and list limits; 0.10.2 hardened
@@ -109,21 +111,6 @@ Implemented:
 - The header's `updated ...` age now uses a fixed-width field, so the
   `N colonists | M loose weapons | updated` text no longer shifts left and right
   as the age text changes width.
-- The Sidearm 2 detail list puts gap-closing candidates first, even when Simple
-  Sidearms blocks them. Ready weapons that add no range coverage are labeled
-  `No useful gap` instead of `Can equip`. The compact Sidearm 2 tooltip names the
-  best useful complement and Simple Sidearms' blocker (for example, a carbine
-  that is too heavy for a ranged sidearm), so `No usable Sidearm 2` no longer
-  looks contradicted by a list of `Can equip` rows.
-- A melee colonist's extra melee weapons are now dropped even though melee is not
-  a valid sidearm slot for that colonist. This catches a new colonist who joins
-  with a hand weapon plus additional melee weapons in the Simple Sidearms set.
-- Simple Sidearms can remember an equippable non-Armory item as a sidearm. On the
-  current save, Beer is such an item: the modlist gives it melee equipment, but
-  Armory's weapon filter excludes drugs and ingestibles. Armory now drops that
-  equippable non-weapon sidearm and clears the SS memory entry. A non-equippable
-  remembered item is only forgotten from SS and stays in inventory. Work tools,
-  fire extinguishers and non-equippable stat-boost items remain protected.
 
 ### Performance stabilization (same 0.12.0 cycle)
 
@@ -184,16 +171,6 @@ Verified on an isolated copy of the current save:
   rendered from the latest complete snapshot.
 - Forced snapshots while Upgrades was open canceled the old demand job and built
   the new snapshot and demand cleanly.
-- On the current save, Existence (ranged marksman, no carried Sidearm 2) showed
-  `No usable Sidearm 2` because every range-closing weapon was rejected by
-  Simple Sidearms as too heavy for a ranged sidearm. The detail list now leads
-  with those blocked useful candidates and their gain; the light ready handguns
-  are labeled `No useful gap`. Verified by screenshot at 1600x900.
-- On an isolated copy of the current save, Triss (a new melee colonist) lost her
-  extra Steel knife and her SS-remembered Beer sidearm in one planner cycle,
-  leaving her Monosword hand and Dual Agony Sidearm 1. The Steel knife dropped as
-  an extra melee weapon; the Beer dropped as a non-weapon sidearm and its SS
-  memory entry disappeared. Her Simple Sidearms gizmo no longer listed either.
 - Build clean: 0 warnings, 0 errors. Screenshots refreshed for 0.12.0 at
   1920x1080 (16:9, UI scale 1.25).
 
@@ -203,6 +180,54 @@ the pistol stayed a useful Sidearm 2; Chef's unremembered sniper was remembered,
 set as default and restored; Kruecke's no-gap Burngun was restored away and
 dropped; Trebo's preferred melee weapon became the persona monosword; with
 alignment off, no SS writes occurred.
+
+---
+
+## 0.12.1 - Sidearm cleanup and clarity
+
+Patch on the 0.12.0 cycle. Two sidearm issues surfaced in normal play.
+
+### Sidearm 2 candidate clarity
+
+Existence (ranged marksman, no carried Sidearm 2) showed `No usable Sidearm 2`
+because every range-closing weapon was rejected by Simple Sidearms as too heavy
+for a ranged sidearm. The detail list used to sort ready candidates first, so it
+started with light handguns labeled `Can equip` that added no range coverage.
+
+- Sidearm 2 candidates that close a range gap now sort first, even when Simple
+  Sidearms blocks them.
+- Ready weapons with no useful coverage are labeled `No useful gap`; candidates
+  with a below-threshold gain show `Low gain`.
+- The compact Sidearm 2 tooltip names the best blocked complement and SS's
+  blocker (for example, a carbine that is too heavy for a ranged sidearm).
+- The Sidearm 2 status column is wider so full blockers fit.
+
+### Extra melee and non-weapon SS sidearms
+
+Triss joined as a melee colonist with a Steel knife and a Beer alongside her
+planned weapon. The knife was an extra melee weapon, and Beer was remembered by
+Simple Sidearms as a sidearm because the modlist gives Beer melee equipment.
+
+- A melee colonist's extra melee weapons are now dropped even though melee is not
+  a valid sidearm slot for that colonist. The best carried hand candidate is
+  protected.
+- Armory cleans Simple Sidearms memories that point at non-Armory items. An
+  equippable melee/ranged item such as Beer is dropped from the SS sidearm set and
+  its memory entry is cleared. A non-equippable remembered item is only forgotten
+  from SS and stays in inventory. Work tools, fire extinguishers and
+  non-equippable stat-boost items remain protected.
+- Log entries are `Drop extra sidearm` with `Extra melee weapon` or
+  `Non-weapon sidearm`; non-equippable memory cleanup uses `Forget SS sidearm`.
+
+Verified on an isolated copy of the current save:
+
+- Existence's Sidearm 2 detail list led with Carbine/Chain shotgun/HMG blockers
+  and their gains; the light handguns showed `No useful gap`.
+- Triss lost the Steel knife as an extra melee weapon and the Beer as a
+  non-weapon sidearm in one planner cycle, leaving her Monosword hand and Dual
+  Agony Sidearm 1. Her SS memory contained only Monosword and Dual Agony, and the
+  SS gizmo no longer listed the knife or beer.
+- Build clean: 0 warnings, 0 errors. Quicktest clean. No screenshot changes.
 
 ---
 
@@ -2563,6 +2588,7 @@ polish, not new core behaviour.
 | 0.11.0 | Add Hand / Sidearm 1 / Sidearm 2 loadouts, range-gap Sidearm 2 scoring, carried-set reconciliation and duplicate cleanup, drawn-sidearm handling, multi-line Colonists rows and Sidearm 2 demand |
 | 0.11.1 | Restore the remembered hand for an unremembered sidearm or a no-gap Sidearm 2 left equipped outside combat, leave remembered sidearms that still fill a gap to Simple Sidearms, and add a persistent rolling diagnostic log with snapshot/log buttons |
 | 0.12.0 | Align Simple Sidearms' default ranged / preferred melee weapon with the Armory hand, remember the chosen hand through SS's API, restore remembered sidearms in hand after alignment, and stop treating stat-offset weapons as work tools |
+| 0.12.1 | Put blocked Sidearm 2 complements first with full blockers and label no-coverage weapons `No useful gap`; drop extra melee weapons on melee colonists and clean Simple Sidearms memories that point at non-weapon equippable items |
 
 ---
 

@@ -1,13 +1,15 @@
 # Steam Workshop release copy and checklist
 
-Status: **0.12.0 development build**. The Workshop item was created with 0.9.2
+Status: **0.12.1 development build**. The Workshop item was created with 0.9.2
 and updated to 0.10.8 on 21 November 2026; its page is being made public.
-0.12.0 is not uploaded yet. Any remaining Steam automated content check is
-external. 0.12.0 aligns Simple Sidearms' per-pawn default ranged / preferred
-melee weapon with Armory's hand, so the white default dots and equipped-first
-gizmo icon match the Hand slot. It also moves the expensive Upgrades demand
-calculation out of the normal refresh path, builds snapshots incrementally over
-frames, and caps refresh frequency in real time. 0.11.0 added full sidearm loadouts
+0.12.1 is not uploaded yet. Any remaining Steam automated content check is
+external. 0.12.1 adds blocked Sidearm 2 clarity and cleans up extra melee and
+non-weapon Simple Sidearms sidearms. 0.12.0 aligns Simple Sidearms' per-pawn
+default ranged / preferred melee weapon with Armory's hand, so the white default
+dots and equipped-first gizmo icon match the Hand slot. It also moves the
+expensive Upgrades demand calculation out of the normal refresh path, builds
+snapshots incrementally over frames, and caps refresh frequency in real time.
+0.11.0 added full sidearm loadouts
 with Hand, Sidearm 1 and optional ranged Sidearm 2 management. 0.10.0 added
 typed hands,
 passion-based role assignment and automatic hand-type alignment; 0.10.1
@@ -21,7 +23,8 @@ adds base market value columns; 0.10.10 moves Value second and polishes the
 Weapons detail pane; 0.10.11 fixes blocked-reason spacing; 0.11.0 adds sidearm
 loadouts, duplicate cleanup and multi-line Colonists rows; 0.11.1 adds
 left-over-sidearm cleanup and persistent diagnostics; 0.12.0 aligns Simple
-Sidearms' hand preference with Armory. Test locally before
+Sidearms' hand preference with Armory; 0.12.1 clarifies blocked Sidearm 2 rows
+and cleans extra melee / non-weapon SS sidearms. Test locally before
 uploading an update. Do not bump to 1.0 yet.
 
 - Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224
@@ -97,7 +100,7 @@ After the upload:
 - For a true subscriber test, temporarily move the local release copy out of
   `RimWorld\Mods` (or use a separate RimWorld install/Steam account), restart,
   and load a colony with only the Workshop copy active.
-- Check the mod icon, banner, tabs, version `0.12.0`, default-on automation,
+- Check the mod icon, banner, tabs, version `0.12.1`, default-on automation,
   colonist-bar order, the `Best vs current` column, the `Change type` /
   `Change range` buttons, the Weapons percentage accuracy columns/role filters,
   the material-specific Upgrades rows/icon costs, and that Crafted bills are

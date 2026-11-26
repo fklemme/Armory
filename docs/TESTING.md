@@ -237,6 +237,13 @@ three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
   carbine first with `Too heavy for a ranged sidearm` (or the SS blocker) and its
   gain, then show the ready no-gain weapons as `No useful gap`, not `Can equip`.
   Hovering the compact Sidearm 2 line must name the blocked complement and why.
+- **New melee colonist with extra melee weapons (0.12.0):** load a save where a
+  melee colonist joins with a hand weapon plus another melee weapon and an
+  SS-remembered equippable non-weapon (for example Beer). After a planner pass,
+  the extra melee weapon and the equippable non-weapon must be dropped, their SS
+  memory entries gone, and the planned hand / Sidearm 1 untouched. A
+  non-equippable remembered item must stay in inventory and only be forgotten
+  from SS; work tools and fire extinguishers must not be dropped.
 - **Pacifist:** a colonist incapable of violence is not managed for hand or
   sidearm weapons. Candidate blockers may be shown for reference, but no equip
   or drop job should be issued.

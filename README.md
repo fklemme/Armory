@@ -493,6 +493,13 @@ Sidearm management is on by default; when enabled it:
   selection, pacifist-tool, biocoding, and role rules all apply;
 - reconciles the carried set instead of only adding: duplicates, unusable
   sidearms and weapons beyond the plan are dropped automatically;
+- drops an extra melee weapon from a melee colonist even though melee is not a
+  valid sidearm slot for that colonist;
+- drops an equippable melee/ranged item that Simple Sidearms remembers as a
+  sidearm but Armory does not classify as a weapon (for example a modded beer
+  bottle). A remembered item that is not equippable as a weapon is only forgotten
+  from Simple Sidearms and stays in the inventory. Work tools and fire
+  extinguishers are never touched;
 - drops a Sidearm 2 whose range gap disappeared after a hand or Sidearm 1 change,
   after trying a useful replacement first;
 - keeps one usable wrong-type fallback until a legal replacement is ready, so a

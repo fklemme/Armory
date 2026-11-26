@@ -302,6 +302,13 @@ namespace Armory
                     }
                     continue;
                 }
+
+                // SS can remember items Armory does not classify as weapons (for
+                // example a drug with an equippable melee verb from another mod).
+                // Drop an equippable one so SS stops showing it as a sidearm; only
+                // forget the memory of a non-equippable item, never drop that item.
+                CleanStaleSidearms(analysis, now);
+
                 if (now - LastSidearm(pawn, now) < settings.swapCooldownTicks)
                 {
                     continue;
@@ -340,15 +347,15 @@ namespace Armory
 
                 int meleeCount = analysis.CountCarried(false);
                 int rangedCount = analysis.CountCarried(true);
-                int extraOpposite = roleRanged ? Mathf.Max(0, meleeCount - 1) : 0;
+                int extraMelee = Mathf.Max(0, meleeCount - 1);
                 int extraRanged = Mathf.Max(0, rangedCount - 2);
 
-                if (extraOpposite > 0)
+                if (extraMelee > 0)
                 {
                     ThingWithComps extra = FindWorstExtra(analysis, true, roleRanged);
                     if (extra != null &&
                         TryDropSidearmThing(pawn, extra, now, DecisionKind.DropExtraSidearm,
-                            "Extra melee sidearm"))
+                            "Extra melee weapon"))
                     {
                         continue;
                     }
@@ -574,6 +581,93 @@ namespace Armory
                 : 0;
         }
 
+        private static void CleanStaleSidearms(PawnAnalysis analysis, int now)
+        {
+            Pawn pawn = analysis.Pawn;
+            if (pawn == null || pawn.inventory == null ||
+                pawn.inventory.innerContainer == null)
+            {
+                return;
+            }
+
+            for (int i = pawn.inventory.innerContainer.Count - 1; i >= 0; i--)
+            {
+                ThingWithComps thing = pawn.inventory.innerContainer[i] as ThingWithComps;
+                if (thing == null || thing.def == null ||
+                    WeaponFilter.IsWeaponDef(thing.def) ||
+                    Eligibility.IsWorkTool(thing.def) ||
+                    !SimpleSidearmsAdapter.IsRemembered(pawn, thing))
+                {
+                    continue;
+                }
+
+                bool equippable = (thing.def.IsMeleeWeapon || thing.def.IsRangedWeapon) &&
+                                  !thing.def.destroyOnDrop &&
+                                  thing.GetComp<CompBladelinkWeapon>() == null;
+                if (equippable)
+                {
+                    // SS's gizmo lists every carried melee/ranged item, remembered or
+                    // not. Drop the one SS is holding as a sidearm so it disappears
+                    // from that set; this also clears the memory entry.
+                    TryDropNonWeaponSidearm(pawn, thing, now);
+                    continue;
+                }
+
+                if (!SimpleSidearmsAdapter.CanForgetSidearmMemory ||
+                    !SimpleSidearmsAdapter.ForgetRememberedSidearm(pawn, thing) ||
+                    SimpleSidearmsAdapter.IsRemembered(pawn, thing))
+                {
+                    continue;
+                }
+                ArmoryGameComponent.Record(now, pawn, thing,
+                    DecisionKind.ForgetSidearmMemory,
+                    "Not an Armory weapon; removed from SS memory");
+            }
+        }
+
+        private static bool TryDropNonWeaponSidearm(Pawn pawn, ThingWithComps weapon, int now)
+        {
+            if (pawn == null || weapon == null || pawn.inventory == null ||
+                pawn.inventory.innerContainer == null ||
+                !pawn.inventory.innerContainer.Contains(weapon))
+            {
+                return false;
+            }
+            if (pawn.IsQuestLodger())
+            {
+                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropFailed,
+                    "Quest lodger item cannot be dropped");
+                return false;
+            }
+            if (!SimpleSidearmsAdapter.CanForgetSidearmMemory)
+            {
+                return false;
+            }
+
+            long key = FailedDropKey(pawn, weapon);
+            int until;
+            if (failedDropUntil.TryGetValue(key, out until) && until > now)
+            {
+                return false;
+            }
+
+            Thing dropped;
+            if (!pawn.inventory.innerContainer.TryDrop(weapon, pawn.Position, pawn.Map,
+                    ThingPlaceMode.Near, out dropped))
+            {
+                failedDropUntil[key] = now + FailedDropMemoryTicks;
+                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropFailed,
+                    "Could not drop non-weapon sidearm");
+                return false;
+            }
+
+            SimpleSidearmsAdapter.ForgetRememberedSidearm(pawn, weapon);
+            claims.Remove(weapon.thingIDNumber);
+            ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropExtraSidearm,
+                "Non-weapon sidearm");
+            return true;
+        }
+
         private static ThingWithComps FindUnusableSidearm(PawnAnalysis analysis, bool roleRanged)
         {
             for (int i = 0; i < analysis.CarriedWeapons.Count; i++)
@@ -626,12 +720,20 @@ namespace Armory
                     continue;
                 }
                 bool typeMatch = melee ? weapon.def.IsMeleeWeapon : weapon.def.IsRangedWeapon;
-                if (!typeMatch || !IsSidearmSlotType(weapon, roleRanged))
+                if (!typeMatch)
+                {
+                    continue;
+                }
+                // A melee pawn has no melee sidearm slot, so any melee weapon beyond
+                // the hand is extra even though it is not a valid sidearm type.
+                bool extraMeleeForMeleePawn = melee && !roleRanged;
+                if (!extraMeleeForMeleePawn && !IsSidearmSlotType(weapon, roleRanged))
                 {
                     continue;
                 }
                 if (weapon == analysis.BestCarriedBackup ||
-                    weapon == analysis.BestCarriedSidearmTwo)
+                    weapon == analysis.BestCarriedSidearmTwo ||
+                    weapon == analysis.BestCarriedPrimary)
                 {
                     continue;
                 }

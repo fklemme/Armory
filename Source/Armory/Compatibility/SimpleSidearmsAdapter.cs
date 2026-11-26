@@ -96,6 +96,7 @@ namespace Armory.Compatibility
         private static MethodInfo informOfAddedPrimaryMethod;
         private static MethodInfo setRangedDefaultMethod;
         private static MethodInfo setMeleePreferredMethod;
+        private static MethodInfo forgetSidearmMemoryMethod;
         private static MethodInfo findBestRangedMethod;
         private static MethodInfo findBestMeleeMethod;
         private static MethodInfo isValidSidearmMethod;
@@ -191,6 +192,19 @@ namespace Armory.Compatibility
             {
                 EnsureInitialized();
                 return active && isValidSidearmMethod != null;
+            }
+        }
+
+        /// <summary>
+        /// True when Armory can remove a stale remembered sidearm without dropping the
+        /// item. Used to stop SS from treating drugs or other non-weapons as sidearms.
+        /// </summary>
+        public static bool CanForgetSidearmMemory
+        {
+            get
+            {
+                EnsureInitialized();
+                return active && forgetSidearmMemoryMethod != null && pairConstructor != null;
             }
         }
 
@@ -384,6 +398,36 @@ namespace Armory.Compatibility
             {
                 Disable("reading rememberedWeapons failed", exception);
                 return true;
+            }
+        }
+
+        /// <summary>
+        /// Removes a remembered sidearm from Simple Sidearms without dropping the item.
+        /// The item stays in the pawn's inventory; only SS's sidearm memory changes.
+        /// Returns false when the API or the pawn's memory comp is unavailable.
+        /// </summary>
+        public static bool ForgetRememberedSidearm(Pawn pawn, ThingWithComps weapon)
+        {
+            if (!CanForgetSidearmMemory || pawn == null || weapon == null ||
+                weapon.def == null)
+            {
+                return false;
+            }
+            object comp = GetMemoryComp(pawn);
+            if (comp == null)
+            {
+                return false;
+            }
+            try
+            {
+                object pair = pairConstructor.Invoke(new object[] { weapon.def, weapon.Stuff });
+                forgetSidearmMemoryMethod.Invoke(comp, new[] { pair });
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Disable("ForgetSidearmMemory failed", exception);
+                return false;
             }
         }
 
@@ -1156,6 +1200,12 @@ namespace Armory.Compatibility
                             null);
                         setMeleePreferredMethod = memoryType.GetMethod(
                             "SetMeleeWeaponTypeAsPreferred",
+                            BindingFlags.Public | BindingFlags.Instance,
+                            null,
+                            new[] { sidearmPairType },
+                            null);
+                        forgetSidearmMemoryMethod = memoryType.GetMethod(
+                            "ForgetSidearmMemory",
                             BindingFlags.Public | BindingFlags.Instance,
                             null,
                             new[] { sidearmPairType },

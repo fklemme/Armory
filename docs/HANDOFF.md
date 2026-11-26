@@ -115,6 +115,15 @@ Implemented:
   best useful complement and Simple Sidearms' blocker (for example, a carbine
   that is too heavy for a ranged sidearm), so `No usable Sidearm 2` no longer
   looks contradicted by a list of `Can equip` rows.
+- A melee colonist's extra melee weapons are now dropped even though melee is not
+  a valid sidearm slot for that colonist. This catches a new colonist who joins
+  with a hand weapon plus additional melee weapons in the Simple Sidearms set.
+- Simple Sidearms can remember an equippable non-Armory item as a sidearm. On the
+  current save, Beer is such an item: the modlist gives it melee equipment, but
+  Armory's weapon filter excludes drugs and ingestibles. Armory now drops that
+  equippable non-weapon sidearm and clears the SS memory entry. A non-equippable
+  remembered item is only forgotten from SS and stays in inventory. Work tools,
+  fire extinguishers and non-equippable stat-boost items remain protected.
 
 ### Performance stabilization (same 0.12.0 cycle)
 
@@ -180,6 +189,11 @@ Verified on an isolated copy of the current save:
   Simple Sidearms as too heavy for a ranged sidearm. The detail list now leads
   with those blocked useful candidates and their gain; the light ready handguns
   are labeled `No useful gap`. Verified by screenshot at 1600x900.
+- On an isolated copy of the current save, Triss (a new melee colonist) lost her
+  extra Steel knife and her SS-remembered Beer sidearm in one planner cycle,
+  leaving her Monosword hand and Dual Agony Sidearm 1. The Steel knife dropped as
+  an extra melee weapon; the Beer dropped as a non-weapon sidearm and its SS
+  memory entry disappeared. Her Simple Sidearms gizmo no longer listed either.
 - Build clean: 0 warnings, 0 errors. Screenshots refreshed for 0.12.0 at
   1920x1080 (16:9, UI scale 1.25).
 

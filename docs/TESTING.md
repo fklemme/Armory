@@ -231,6 +231,12 @@ three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
 - **Capacity/mass:** a heavy candidate must show the Simple Sidearms mass
   blocker. If no slot is free, the pawn still keeps Sidearm 1 and the UI explains
   why Sidearm 2 is empty.
+- **Blocked but useful Sidearm 2 (0.12.0):** with a heavy range-gap candidate
+  (for example, a carbine) and lighter weapons that add no coverage, the compact
+  row and status show `No usable Sidearm 2`. The detail list must put the blocked
+  carbine first with `Too heavy for a ranged sidearm` (or the SS blocker) and its
+  gain, then show the ready no-gain weapons as `No useful gap`, not `Can equip`.
+  Hovering the compact Sidearm 2 line must name the blocked complement and why.
 - **Pacifist:** a colonist incapable of violence is not managed for hand or
   sidearm weapons. Candidate blockers may be shown for reference, but no equip
   or drop job should be issued.

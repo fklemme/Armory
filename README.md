@@ -452,7 +452,9 @@ respected:
   Close/Short/Medium/Long bands and only adds a weapon that closes a real weak
   band by the upgrade threshold. A sniper hand often pairs with a pistol or light
   SMG; an assault rifle often needs no second sidearm. If SS has no free slot,
-  the second sidearm stays empty and the reason is shown.
+  the second sidearm stays empty and the reason is shown. The detail list puts
+  gap-closing options first and marks ready weapons that add no coverage as
+  `No useful gap`.
 
 Ranged and melee are never ranked against each other. Armory's own per-pawn
 best carried hand is the plan. SS's QuickSwitch choice remains a conservative

@@ -634,6 +634,26 @@ namespace Armory
             return b.SlotScore.CompareTo(a.SlotScore);
         }
 
+        /// <summary>
+        /// Sidearm 2 exists to close a range gap. Keep gap-closing candidates above
+        /// ready weapons that add no coverage, otherwise the detail list starts with
+        /// "Can equip" rows that Armory would never choose and hides the real blocker.
+        /// </summary>
+        private static int CompareSidearmTwoCandidates(SidearmCandidate a, SidearmCandidate b)
+        {
+            bool aGap = a.ComplementBand.HasValue;
+            bool bGap = b.ComplementBand.HasValue;
+            if (aGap != bGap)
+            {
+                return aGap ? -1 : 1;
+            }
+            if (a.Ready != b.Ready)
+            {
+                return a.Ready ? -1 : 1;
+            }
+            return b.SlotScore.CompareTo(a.SlotScore);
+        }
+
         private static void BuildSidearmTwoCandidates(PawnAnalysis analysis,
             PawnFitContext context, List<WeaponInfo> weapons)
         {
@@ -711,7 +731,7 @@ namespace Armory
                 analysis.CarriedSidearmTwoBand = carriedCandidate.ComplementBand;
                 analysis.CarriedSidearmTwoText = carriedCandidate.ComplementText;
             }
-            analysis.SidearmTwoCandidates.Sort(CompareSidearmCandidates);
+            analysis.SidearmTwoCandidates.Sort(CompareSidearmTwoCandidates);
         }
 
         /// <summary>

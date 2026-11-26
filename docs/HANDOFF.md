@@ -109,6 +109,12 @@ Implemented:
 - The header's `updated ...` age now uses a fixed-width field, so the
   `N colonists | M loose weapons | updated` text no longer shifts left and right
   as the age text changes width.
+- The Sidearm 2 detail list puts gap-closing candidates first, even when Simple
+  Sidearms blocks them. Ready weapons that add no range coverage are labeled
+  `No useful gap` instead of `Can equip`. The compact Sidearm 2 tooltip names the
+  best useful complement and Simple Sidearms' blocker (for example, a carbine
+  that is too heavy for a ranged sidearm), so `No usable Sidearm 2` no longer
+  looks contradicted by a list of `Can equip` rows.
 
 ### Performance stabilization (same 0.12.0 cycle)
 
@@ -169,6 +175,11 @@ Verified on an isolated copy of the current save:
   rendered from the latest complete snapshot.
 - Forced snapshots while Upgrades was open canceled the old demand job and built
   the new snapshot and demand cleanly.
+- On the current save, Existence (ranged marksman, no carried Sidearm 2) showed
+  `No usable Sidearm 2` because every range-closing weapon was rejected by
+  Simple Sidearms as too heavy for a ranged sidearm. The detail list now leads
+  with those blocked useful candidates and their gain; the light ready handguns
+  are labeled `No useful gap`. Verified by screenshot at 1600x900.
 - Build clean: 0 warnings, 0 errors. Screenshots refreshed for 0.12.0 at
   1920x1080 (16:9, UI scale 1.25).
 

@@ -578,7 +578,7 @@ namespace Armory
                     return "available: " + ready.Weapon.Label;
                 }
                 return HasUsefulSidearmTwoCandidate(pawn)
-                    ? "no usable sidearm"
+                    ? "no usable ranged sidearm"
                     : "no useful gap";
             }
 
@@ -742,9 +742,21 @@ namespace Armory
                 {
                     return "No Sidearm 2 carried. A ready ranged complement is available.";
                 }
-                return HasUsefulSidearmTwoCandidate(pawn)
-                    ? "No Sidearm 2 carried. A useful complement exists but cannot be carried right now."
-                    : "No Sidearm 2 carried. Hand and Sidearm 1 leave no meaningful range gap.";
+                SidearmCandidate bestUseful = FirstUsefulSidearmTwo(pawn);
+                if (bestUseful == null)
+                {
+                    return "No Sidearm 2 carried. Hand and Sidearm 1 leave no meaningful range gap.";
+                }
+                string band = bestUseful.ComplementBand.HasValue
+                    ? SidearmCoverageModel.BandLabel(bestUseful.ComplementBand.Value).ToLowerInvariant()
+                    : "range";
+                string blocker = string.IsNullOrEmpty(bestUseful.Blocker)
+                    ? "not allowed right now"
+                    : bestUseful.Blocker;
+                return string.Format(
+                    "No Sidearm 2 carried. {0} would cover {1} range ({2}), but " +
+                    "Simple Sidearms blocks it: {3}.",
+                    bestUseful.Weapon.Label, band, FormatPct(bestUseful.ComplementGain), blocker);
             }
             ArmorySettings settings = ArmoryMod.Settings;
             float threshold = settings == null ? 0.1f : settings.upgradeThreshold;
@@ -880,6 +892,29 @@ namespace Armory
             return null;
         }
 
+        private static bool IsUsefulSidearmTwo(SidearmCandidate candidate, float threshold)
+        {
+            return candidate != null &&
+                   candidate.ComplementBand.HasValue &&
+                   candidate.ComplementGain >= threshold &&
+                   candidate.SlotScore > 0.001f;
+        }
+
+        private static SidearmCandidate FirstUsefulSidearmTwo(PawnAnalysis pawn)
+        {
+            ArmorySettings settings = ArmoryMod.Settings;
+            float threshold = settings == null ? 0.1f : settings.upgradeThreshold;
+            for (int i = 0; i < pawn.SidearmTwoCandidates.Count; i++)
+            {
+                SidearmCandidate candidate = pawn.SidearmTwoCandidates[i];
+                if (IsUsefulSidearmTwo(candidate, threshold))
+                {
+                    return candidate;
+                }
+            }
+            return null;
+        }
+
         private static SidearmCandidate BestReadySidearmTwo(PawnAnalysis pawn)
         {
             ArmorySettings settings = ArmoryMod.Settings;
@@ -887,9 +922,7 @@ namespace Armory
             for (int i = 0; i < pawn.SidearmTwoCandidates.Count; i++)
             {
                 SidearmCandidate candidate = pawn.SidearmTwoCandidates[i];
-                if (candidate.ComplementBand.HasValue &&
-                    candidate.ComplementGain >= threshold &&
-                    candidate.SlotScore > 0.001f && IsSidearmReady(pawn, candidate))
+                if (IsUsefulSidearmTwo(candidate, threshold) && IsSidearmReady(pawn, candidate))
                 {
                     return candidate;
                 }
@@ -916,8 +949,7 @@ namespace Armory
                 SidearmCandidate candidate = pawn.SidearmTwoCandidates[i];
                 if (!candidate.AlreadyCarried &&
                     (candidate.Ready || candidate.UpgradeAfterDrop) &&
-                    candidate.ComplementBand.HasValue &&
-                    candidate.ComplementGain >= threshold &&
+                    IsUsefulSidearmTwo(candidate, threshold) &&
                     candidate.SlotScore > minimum)
                 {
                     return candidate;
@@ -940,19 +972,7 @@ namespace Armory
 
         private static bool HasUsefulSidearmTwoCandidate(PawnAnalysis pawn)
         {
-            ArmorySettings settings = ArmoryMod.Settings;
-            float threshold = settings == null ? 0.1f : settings.upgradeThreshold;
-            for (int i = 0; i < pawn.SidearmTwoCandidates.Count; i++)
-            {
-                SidearmCandidate candidate = pawn.SidearmTwoCandidates[i];
-                if (candidate.ComplementBand.HasValue &&
-                    candidate.ComplementGain >= threshold &&
-                    candidate.SlotScore > 0.001f)
-                {
-                    return true;
-                }
-            }
-            return false;
+            return FirstUsefulSidearmTwo(pawn) != null;
         }
 
         private static bool WaitsForHandType(PawnAnalysis pawn)
@@ -1756,46 +1776,75 @@ namespace Armory
                 if (pawn.BestCarriedBackup != null && sidearmTwoLimit > 0)
                 {
                     Color columnColor = new Color(0.62f, 0.62f, 0.62f);
-                    DrawCell(new Rect(32f, cursor, Mathf.Max(40f, width - 304f), 18f),
+                    DrawCell(new Rect(32f, cursor, Mathf.Max(40f, width - 344f), 18f),
                         "Weapon", TextAnchor.MiddleLeft, GameFont.Tiny, columnColor);
-                    DrawCell(new Rect(width - 264f, cursor, 200f, 18f),
+                    DrawCell(new Rect(width - 304f, cursor, 240f, 18f),
                         "Status", TextAnchor.MiddleLeft, GameFont.Tiny, columnColor);
                     DrawCell(new Rect(width - 56f, cursor, 48f, 18f),
                         "Gain", TextAnchor.MiddleRight, GameFont.Tiny, columnColor);
                     cursor += 18f;
                 }
 
+                float sidearmTwoThreshold = ArmoryMod.Settings == null
+                    ? 0.1f
+                    : ArmoryMod.Settings.upgradeThreshold;
                 for (int i = 0; i < sidearmTwoLimit; i++)
                 {
                     SidearmCandidate candidate = pawn.SidearmTwoCandidates[i];
-                    float sidearmTwoThreshold = ArmoryMod.Settings == null
-                        ? 0.1f
-                        : ArmoryMod.Settings.upgradeThreshold;
+                    bool useful = IsUsefulSidearmTwo(candidate, sidearmTwoThreshold);
                     bool upgrade = manageBackups && pawn.BestCarriedSidearmTwo != null &&
-                                   replaceWorse && candidate.ComplementBand.HasValue &&
+                                   replaceWorse && useful &&
                                    candidate.SlotScore >
                                    Mathf.Max(pawn.CarriedSidearmTwoCoverage, 0.01f) *
                                    (1f + sidearmTwoThreshold);
                     string status;
-                    if (candidate.Ready)
+                    string statusTip;
+                    Color statusColor;
+                    if (!useful)
+                    {
+                        bool lowGain = candidate.ComplementBand.HasValue;
+                        status = lowGain ? "Low gain" : "No useful gap";
+                        statusTip = lowGain
+                            ? string.Format(
+                                "Only {0} better in the {1} band, below the {2} minimum " +
+                                "upgrade gain. Armory would not add it.",
+                                FormatPct(candidate.ComplementGain),
+                                SidearmCoverageModel.BandLabel(candidate.ComplementBand.Value),
+                                FormatPct(sidearmTwoThreshold))
+                            : "Armory will not add this weapon: it does not close a gap " +
+                              "between the Hand and Sidearm 1 range profiles.";
+                        statusColor = new Color(0.68f, 0.68f, 0.68f);
+                    }
+                    else if (candidate.Ready)
                     {
                         status = upgrade ? "Upgrade Sidearm 2" : "Can equip";
+                        statusTip = upgrade
+                            ? "This weapon gives better range coverage than the carried " +
+                              "Sidearm 2 and can replace it now."
+                            : "Simple Sidearms allows this weapon in the Sidearm 2 slot.";
+                        statusColor = upgrade
+                            ? new Color(0.66f, 0.84f, 0.95f)
+                            : new Color(0.7f, 0.9f, 0.7f);
                     }
                     else
                     {
                         status = upgrade ? "Upgrade, replaces current" : candidate.Blocker;
+                        statusTip = upgrade
+                            ? "Dropping the worst carried sidearm would make room for this " +
+                              "better ranged complement."
+                            : candidate.Blocker;
+                        statusColor = upgrade
+                            ? new Color(0.66f, 0.84f, 0.95f)
+                            : new Color(1f, 0.8f, 0.42f);
                     }
-                    Color statusColor = upgrade
-                        ? new Color(0.66f, 0.84f, 0.95f)
-                        : candidate.Ready ? new Color(0.7f, 0.9f, 0.7f) : new Color(1f, 0.8f, 0.42f);
 
                     DrawCell(new Rect(4f, cursor, 24f, 22f), (i + 1) + ".", TextAnchor.MiddleRight);
-                    Rect label = new Rect(32f, cursor, Mathf.Max(40f, width - 304f), 22f);
+                    Rect label = new Rect(32f, cursor, Mathf.Max(40f, width - 344f), 22f);
                     DrawCell(label, candidate.Weapon.Label, TextAnchor.MiddleLeft);
                     TipCell(label, candidate.Weapon.Label);
-                    Rect statusRect = new Rect(width - 264f, cursor, 200f, 22f);
+                    Rect statusRect = new Rect(width - 304f, cursor, 240f, 22f);
                     DrawCell(statusRect, status, TextAnchor.MiddleLeft, GameFont.Small, statusColor);
-                    TipCell(statusRect, status);
+                    TipCell(statusRect, statusTip);
                     Rect gainRect = new Rect(width - 56f, cursor, 48f, 22f);
                     string gain = candidate.ComplementBand.HasValue
                         ? FormatPct(candidate.ComplementGain)

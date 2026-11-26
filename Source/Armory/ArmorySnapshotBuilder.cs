@@ -774,10 +774,16 @@ namespace Armory
                 return;
             }
 
+            HashSet<Thing> hauled = PickUpAndHaulAdapter.GetHauledItems(pawn);
             List<string> labels = new List<string>();
             for (int i = 0; i < pawn.inventory.innerContainer.Count; i++)
             {
                 ThingWithComps weapon = pawn.inventory.innerContainer[i] as ThingWithComps;
+                if (hauled != null && hauled.Contains(weapon))
+                {
+                    // Pick Up And Haul cargo is not part of the pawn's loadout.
+                    continue;
+                }
                 if (!IsCombatWeapon(weapon))
                 {
                     // Keep the count to combat weapons; tools should not satisfy the

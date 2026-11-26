@@ -1,8 +1,8 @@
 # Handoff / project state
 
-**Snapshot:** Armory **0.12.1**, RimWorld **1.6.4871**.
+**Snapshot:** Armory **0.12.2**, RimWorld **1.6.4871**.
 Build is clean (0 warnings, 0 errors). No test hooks remain in source.
-Git repository on `main`; 0.2.3 through 0.12.1 are committed; `v0.6.7-stable`
+Git repository on `main`; 0.2.3 through 0.12.2 are committed; `v0.6.7-stable`
 tags the last pre-Demand-rework build.
 
 **Links:** [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224) ·
@@ -38,11 +38,13 @@ Milestones 0-6 are implemented:
   match the Armory Hand slot. Forced states and manual pauses still win.
 - **0.12.1 patch**: clearer Sidearm 2 candidate ordering and cleanup of extra
   melee weapons and non-weapon SS sidearms.
+- **0.12.2 patch**: Pick Up And Haul cargo is excluded from loadout analysis and
+  drops, and carried sidearms missing from SS memory are remembered again.
 
 **Next:** polish and release prep. Remaining work is container scanning,
 auto-haul, raid arming, localization, and Workshop screenshots/updates. The
 Workshop item was created with 0.9.2 and updated to 0.10.8; its page is being
-made public. 0.12.1 is not uploaded yet. Upload once the private test is good
+made public. 0.12.2 is not uploaded yet. Upload once the private test is good
 enough.
 0.10.0 added the typed hand model, passion-based role assignment and automatic
 hand-type alignment; 0.10.1 polished the UI and list limits; 0.10.2 hardened
@@ -180,6 +182,44 @@ the pistol stayed a useful Sidearm 2; Chef's unremembered sniper was remembered,
 set as default and restored; Kruecke's no-gap Burngun was restored away and
 dropped; Trebo's preferred melee weapon became the persona monosword; with
 alignment off, no SS writes occurred.
+
+---
+
+## 0.12.2 - Pick Up And Haul compatibility
+
+Grant and Jerry, both ranged, each had a melee gladius in inventory but no
+remembered melee sidearm. Grant's log showed a normal 93% gladius dropped as
+`Extra melee weapon` while a good 96% gladius remained. The dropped one was the
+sidearm Simple Sidearms had remembered; the remaining one was never remembered.
+
+Root cause: **Pick Up And Haul** stores hauling cargo in the pawn's inventory and
+tracks it in `CompHauledToInventory`. Armory scanned the inventory and treated
+those hauled weapons as carried sidearms. During a hauling run it saw several
+weapons, picked the best as Sidearm 1, and dropped the actual remembered sidearm
+as an extra. Simple Sidearms then unmemorised the dropped sidearm, leaving the
+better hauled weapon in inventory but missing from SS memory. The same mechanism
+dropped hauled rifles and revolvers and could disrupt PUAH unloading.
+
+Fix:
+
+- New reflection-only `PickUpAndHaulAdapter` reads
+  `CompHauledToInventory.GetHashSet()`.
+- Snapshot analysis excludes hauled items from `CarriedWeapons`, sidearm counts,
+  best carried hand, scores and Colonists text.
+- Every Armory drop path refuses hauled items, and
+  `SimpleSidearmsAdapter.DropSidearm` is a final guard.
+- If a carried planned sidearm is missing from SS memory, Armory calls SS's
+  `InformOfAddedSidearm` and records `Remember SS sidearm`. This repairs Grant,
+  Jerry and any future pawn whose memory was lost.
+
+Verified on an isolated copy of the current save:
+
+- PUAH was active; a synthetic hauled plasteel gladius was ignored,
+  `BestCarriedBackup` stayed on the real steel gladius, and no drop decision was
+  recorded for the hauled item.
+- Grant and Jerry each received one `RememberSidearm` decision; a later snapshot
+  reported `IsRemembered` true for their steel gladius.
+- Build clean: 0 warnings, 0 errors. Quicktest clean.
 
 ---
 
@@ -2589,6 +2629,7 @@ polish, not new core behaviour.
 | 0.11.1 | Restore the remembered hand for an unremembered sidearm or a no-gap Sidearm 2 left equipped outside combat, leave remembered sidearms that still fill a gap to Simple Sidearms, and add a persistent rolling diagnostic log with snapshot/log buttons |
 | 0.12.0 | Align Simple Sidearms' default ranged / preferred melee weapon with the Armory hand, remember the chosen hand through SS's API, restore remembered sidearms in hand after alignment, and stop treating stat-offset weapons as work tools |
 | 0.12.1 | Put blocked Sidearm 2 complements first with full blockers and label no-coverage weapons `No useful gap`; drop extra melee weapons on melee colonists and clean Simple Sidearms memories that point at non-weapon equippable items |
+| 0.12.2 | Exclude Pick Up And Haul cargo from loadout scoring and every drop path, and remember a carried sidearm again when Simple Sidearms has lost it |
 
 ---
 

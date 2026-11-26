@@ -6,7 +6,7 @@
   <supportedVersions>
     <li>1.6</li>
   </supportedVersions>
-  <modVersion>0.12.1</modVersion>
+  <modVersion>0.12.2</modVersion>
   <url>https://github.com/fklemme/Armory</url>
   <description>Armory is a weapon inspector and automatic manager for RimWorld 1.6. It shows what every colonist wants to carry, why they are not carrying it, and what the colony should craft, research or buy next.
 
@@ -16,7 +16,7 @@ The Upgrades tab lists every obtainable weapon variant that would improve a colo
 
 When no other weapon manager is active, automatic weapon management is on by default. Armory queues equip jobs for the best ready weapon, claims each weapon for one pawn, respects a swap cooldown, never unforbids anything, and treats unbonded persona weapons as manual-only. With Simple Sidearms, sidearm management keeps one legal opposite-type Sidearm 1, adds a useful ranged Sidearm 2 when Simple Sidearms has room, drops duplicates and extra sidearms, and upgrades one slot at a time. It uses Simple Sidearms' own intentional-drop API so a removed sidearm is not retrieved in a loop, and it counts current and queued jobs as busy so a resting colonist cannot accumulate duplicate pickup orders. Automatic equipping and sidearm management can each be disabled in settings, and the Log tab records every decision with its reason. A persistent, rolling diagnostic log in ArmoryLogs records decisions and map-load snapshots for troubleshooting.
 
-Simple Sidearms support is optional and read through reflection, so Armory still works without it. No Harmony dependency.
+Pick Up And Haul cargo is excluded from loadout scoring, sidearm memory changes and drops. Simple Sidearms support is optional and read through reflection, so Armory still works without it. No Harmony dependency.
 
 Steam Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224
 Source and issues: https://github.com/fklemme/Armory</description>

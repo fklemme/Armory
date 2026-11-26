@@ -308,6 +308,7 @@ namespace Armory
                 // Drop an equippable one so SS stops showing it as a sidearm; only
                 // forget the memory of a non-equippable item, never drop that item.
                 CleanStaleSidearms(analysis, now);
+                RepairSidearmMemory(analysis, now, settings);
 
                 if (now - LastSidearm(pawn, now) < settings.swapCooldownTicks)
                 {
@@ -590,10 +591,12 @@ namespace Armory
                 return;
             }
 
+            HashSet<Thing> hauled = PickUpAndHaulAdapter.GetHauledItems(pawn);
             for (int i = pawn.inventory.innerContainer.Count - 1; i >= 0; i--)
             {
                 ThingWithComps thing = pawn.inventory.innerContainer[i] as ThingWithComps;
                 if (thing == null || thing.def == null ||
+                    (hauled != null && hauled.Contains(thing)) ||
                     WeaponFilter.IsWeaponDef(thing.def) ||
                     Eligibility.IsWorkTool(thing.def) ||
                     !SimpleSidearmsAdapter.IsRemembered(pawn, thing))
@@ -625,11 +628,50 @@ namespace Armory
             }
         }
 
+        private static void RepairSidearmMemory(PawnAnalysis analysis, int now,
+            ArmorySettings settings)
+        {
+            if (settings == null || !settings.respectSimpleSidearms ||
+                !SimpleSidearmsAdapter.CanRememberSidearm || analysis.DrawnSidearm)
+            {
+                return;
+            }
+
+            RememberCarriedSidearm(analysis, analysis.BestCarriedBackup, now);
+            if (analysis.BestCarriedSidearmTwo != null &&
+                analysis.IsCarriedSidearmTwoUseful(settings.upgradeThreshold))
+            {
+                RememberCarriedSidearm(analysis, analysis.BestCarriedSidearmTwo, now);
+            }
+        }
+
+        private static void RememberCarriedSidearm(PawnAnalysis analysis,
+            ThingWithComps weapon, int now)
+        {
+            Pawn pawn = analysis.Pawn;
+            if (pawn == null || weapon == null || weapon.def == null ||
+                Eligibility.IsWorkTool(weapon.def) ||
+                PickUpAndHaulAdapter.IsHauled(pawn, weapon) ||
+                SimpleSidearmsAdapter.IsRemembered(pawn, weapon))
+            {
+                return;
+            }
+            if (SimpleSidearmsAdapter.RememberSidearm(pawn, weapon))
+            {
+                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.RememberSidearm,
+                    "Carried sidearm was missing from SS memory");
+            }
+        }
+
         private static bool TryDropNonWeaponSidearm(Pawn pawn, ThingWithComps weapon, int now)
         {
             if (pawn == null || weapon == null || pawn.inventory == null ||
                 pawn.inventory.innerContainer == null ||
                 !pawn.inventory.innerContainer.Contains(weapon))
+            {
+                return false;
+            }
+            if (PickUpAndHaulAdapter.IsHauled(pawn, weapon))
             {
                 return false;
             }
@@ -1055,6 +1097,10 @@ namespace Armory
             if (weapon == null || pawn == null || pawn.inventory == null ||
                 pawn.inventory.innerContainer == null ||
                 !pawn.inventory.innerContainer.Contains(weapon))
+            {
+                return false;
+            }
+            if (PickUpAndHaulAdapter.IsHauled(pawn, weapon))
             {
                 return false;
             }

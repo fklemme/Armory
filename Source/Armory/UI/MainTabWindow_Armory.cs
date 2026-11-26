@@ -4111,6 +4111,8 @@ namespace Armory
                     return "Drop extra sidearm";
                 case DecisionKind.ForgetSidearmMemory:
                     return "Forget SS sidearm";
+                case DecisionKind.RememberSidearm:
+                    return "Remember SS sidearm";
                 case DecisionKind.DropFailed:
                     return "Drop failed";
                 case DecisionKind.RestoreBackup:
@@ -4131,6 +4133,7 @@ namespace Armory
                 case DecisionKind.EquipBackup:
                 case DecisionKind.EquipSidearmTwo:
                 case DecisionKind.AlignSimpleSidearms:
+                case DecisionKind.RememberSidearm:
                     return new Color(0.72f, 0.84f, 0.95f);
                 case DecisionKind.DropBackup:
                 case DecisionKind.DropExtraSidearm:

@@ -1,10 +1,12 @@
 # Steam Workshop release copy and checklist
 
-Status: **0.12.1 development build**. The Workshop item was created with 0.9.2
+Status: **0.12.2 development build**. The Workshop item was created with 0.9.2
 and updated to 0.10.8 on 21 November 2026; its page is being made public.
-0.12.1 is not uploaded yet. Any remaining Steam automated content check is
-external. 0.12.1 adds blocked Sidearm 2 clarity and cleans up extra melee and
-non-weapon Simple Sidearms sidearms. 0.12.0 aligns Simple Sidearms' per-pawn
+0.12.2 is not uploaded yet. Any remaining Steam automated content check is
+external. 0.12.2 excludes Pick Up And Haul cargo from sidearm planning and drops,
+and repairs carried sidearms whose Simple Sidearms memory was lost. 0.12.1 adds
+blocked Sidearm 2 clarity and cleans up extra melee and non-weapon Simple
+Sidearms sidearms. 0.12.0 aligns Simple Sidearms' per-pawn
 default ranged / preferred melee weapon with Armory's hand, so the white default
 dots and equipped-first gizmo icon match the Hand slot. It also moves the
 expensive Upgrades demand calculation out of the normal refresh path, builds
@@ -24,7 +26,8 @@ Weapons detail pane; 0.10.11 fixes blocked-reason spacing; 0.11.0 adds sidearm
 loadouts, duplicate cleanup and multi-line Colonists rows; 0.11.1 adds
 left-over-sidearm cleanup and persistent diagnostics; 0.12.0 aligns Simple
 Sidearms' hand preference with Armory; 0.12.1 clarifies blocked Sidearm 2 rows
-and cleans extra melee / non-weapon SS sidearms. Test locally before
+and cleans extra melee / non-weapon SS sidearms; 0.12.2 excludes Pick Up And Haul
+cargo and repairs missing SS sidearm memory. Test locally before
 uploading an update. Do not bump to 1.0 yet.
 
 - Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224
@@ -100,7 +103,7 @@ After the upload:
 - For a true subscriber test, temporarily move the local release copy out of
   `RimWorld\Mods` (or use a separate RimWorld install/Steam account), restart,
   and load a colony with only the Workshop copy active.
-- Check the mod icon, banner, tabs, version `0.12.1`, default-on automation,
+- Check the mod icon, banner, tabs, version `0.12.2`, default-on automation,
   colonist-bar order, the `Best vs current` column, the `Change type` /
   `Change range` buttons, the Weapons percentage accuracy columns/role filters,
   the material-specific Upgrades rows/icon costs, and that Crafted bills are

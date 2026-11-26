@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.12.1** · RimWorld **1.6** · packageId **`kruecke.armory`**
+**Version 0.12.2** · RimWorld **1.6** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -24,12 +24,12 @@ Four tabs: **Colonists**, **Weapons**, **Upgrades**, **Log**.
 | Steam Workshop | [Armory on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224) |
 | Source / issues | [github.com/fklemme/Armory](https://github.com/fklemme/Armory) |
 | Game version | 1.6.4871 |
-| Dependencies | None. Simple Sidearms is optional and read by reflection |
+| Dependencies | None. Simple Sidearms and Pick Up And Haul are optional and read by reflection |
 | Build target | `net472` |
 | Workspace | `C:\Users\mail\Projects\Rimworld Mods\Armory` |
 | Game install | `C:\Program Files (x86)\Steam\steamapps\common\RimWorld` |
 | Junction | `...\RimWorld\Mods\Armory` → workspace |
-| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1 |
+| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2 |
 
 ---
 
@@ -510,13 +510,17 @@ Sidearm management is on by default; when enabled it:
   upgrades;
 - never acts on a pawn with a forced/unarmed/prefer-unarmed SS state;
 - never auto-adds or auto-drops named work tools, fire extinguishers, or
-  non-weapon stat-boost items; real weapons with stat offsets are still weapons.
+  non-weapon stat-boost items; an equippable item that SS itself treats as a
+  sidearm (for example a modded beer bottle) is dropped as described above;
+  real weapons with stat offsets are still weapons.
 
-Armory does **not** edit Simple Sidearms' remembered-weapon list directly. It
-uses SS's own APIs: `InformOfAddedPrimary` to remember the chosen hand,
+Armory does **not** edit Simple Sidearms' remembered-weapon list by hand. It uses
+SS's own APIs: `InformOfAddedPrimary` to remember the chosen hand,
 `SetRangedWeaponTypeAsDefault` / `SetMeleeWeaponTypeAsPreferred` for the hand
-preference, and `DropSidearm` with `intentionalDrop` and `unmemorise` for weapons
-it deliberately removes. The last is the sanctioned way to prevent an immediate
+preference, `InformOfAddedSidearm` to repair a carried sidearm whose memory was
+lost, `ForgetSidearmMemory` for a remembered non-weapon that must not stay in the
+SS set, and `DropSidearm` with `intentionalDrop` and `unmemorise` for weapons it
+deliberately removes. The last is the sanctioned way to prevent an immediate
 retrieval loop. If SS still restores a weapon that is beyond the plan after a
 downing, Armory drops the extra on its next pass and restores the planned
 weapon. The old `Multiple backups` manual instruction is gone.
@@ -554,6 +558,15 @@ newly generated pawns; existing colonists keep their own mode. Use the Simple
 Sidearms gizmo on a colonist to switch them to Melee or By skill. A melee-mode
 pawn gets a ranged Sidearm 1, subject to SS's ranged-sidearm cap, and may get a
 second ranged sidearm if it closes another range gap.
+
+### Pick Up And Haul coexistence
+
+Pick Up And Haul is optional and detected by packageId. It stores hauling cargo
+in the pawn's inventory and tracks it in `CompHauledToInventory`. Armory reads
+that set through reflection and excludes it from carried-weapon scoring, sidearm
+counts, SS memory repair, and every drop path. Hauling cargo is therefore never
+treated as a planned sidearm and is never dropped by Armory. The pawn still gets
+normal hand and sidearm planning from its equipped weapon and actual sidearms.
 
 ---
 

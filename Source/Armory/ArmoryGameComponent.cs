@@ -15,6 +15,7 @@ namespace Armory
         EquipSidearmTwo,
         DropExtraSidearm,
         ForgetSidearmMemory,
+        RememberSidearm,
         AlignSimpleSidearms
     }
 

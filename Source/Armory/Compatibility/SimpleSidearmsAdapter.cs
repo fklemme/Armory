@@ -94,6 +94,7 @@ namespace Armory.Compatibility
         private static MethodInfo dropSidearmMethod;
         private static MethodInfo equipFromInventoryMethod;
         private static MethodInfo informOfAddedPrimaryMethod;
+        private static MethodInfo informOfAddedSidearmMethod;
         private static MethodInfo setRangedDefaultMethod;
         private static MethodInfo setMeleePreferredMethod;
         private static MethodInfo forgetSidearmMemoryMethod;
@@ -182,6 +183,19 @@ namespace Armory.Compatibility
                        setRangedDefaultMethod != null &&
                        setMeleePreferredMethod != null &&
                        defaultRangedProperty != null && preferredMeleeProperty != null;
+            }
+        }
+
+        /// <summary>
+        /// True when Armory can add a carried sidearm back to SS's remembered list
+        /// without equipping or dropping it.
+        /// </summary>
+        public static bool CanRememberSidearm
+        {
+            get
+            {
+                EnsureInitialized();
+                return active && informOfAddedSidearmMethod != null;
             }
         }
 
@@ -398,6 +412,34 @@ namespace Armory.Compatibility
             {
                 Disable("reading rememberedWeapons failed", exception);
                 return true;
+            }
+        }
+
+        /// <summary>
+        /// Adds a carried sidearm to Simple Sidearms' remembered list through SS's own
+        /// method, without equipping or dropping it. Used to repair a sidearm whose
+        /// memory was lost (for example when hauling cargo was mistaken for a sidearm).
+        /// </summary>
+        public static bool RememberSidearm(Pawn pawn, ThingWithComps weapon)
+        {
+            if (!CanRememberSidearm || pawn == null || weapon == null)
+            {
+                return false;
+            }
+            object comp = GetMemoryComp(pawn);
+            if (comp == null)
+            {
+                return false;
+            }
+            try
+            {
+                informOfAddedSidearmMethod.Invoke(comp, new object[] { weapon });
+                return true;
+            }
+            catch (Exception exception)
+            {
+                Disable("InformOfAddedSidearm failed", exception);
+                return false;
             }
         }
 
@@ -778,6 +820,10 @@ namespace Armory.Compatibility
         public static bool DropSidearm(Pawn pawn, ThingWithComps weapon, bool intentionalDrop, bool unmemorise)
         {
             if (!CanDropSidearms || pawn == null || weapon == null)
+            {
+                return false;
+            }
+            if (PickUpAndHaulAdapter.IsHauled(pawn, weapon))
             {
                 return false;
             }
@@ -1188,6 +1234,12 @@ namespace Armory.Compatibility
                     {
                         informOfAddedPrimaryMethod = memoryType.GetMethod(
                             "InformOfAddedPrimary",
+                            BindingFlags.Public | BindingFlags.Instance,
+                            null,
+                            new[] { typeof(Thing) },
+                            null);
+                        informOfAddedSidearmMethod = memoryType.GetMethod(
+                            "InformOfAddedSidearm",
                             BindingFlags.Public | BindingFlags.Instance,
                             null,
                             new[] { typeof(Thing) },

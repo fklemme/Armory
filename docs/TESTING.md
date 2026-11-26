@@ -181,7 +181,7 @@ overwrite your changes.
 - Check at 1920x1080 with UI scale 1.0 and 1.25. The Workshop gallery uses 1.25
   for legibility; both scales use the same 1280x720 window layout.
 
-### Testing sidearm loadouts (0.11.x-0.12.1)
+### Testing sidearm loadouts (0.11.x-0.12.2)
 
 Use the isolated save with Simple Sidearms enabled. The test config should have
 three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
@@ -244,6 +244,17 @@ three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
   memory entries gone, and the planned hand / Sidearm 1 untouched. A
   non-equippable remembered item must stay in inventory and only be forgotten
   from SS; work tools and fire extinguishers must not be dropped.
+- **Pick Up And Haul cargo (0.12.2):** with Pick Up And Haul active, start a
+  hauling job that puts several weapons in a pawn's inventory (or mark a test
+  weapon with `CompHauledToInventory.RegisterHauledItem`). Armory must not count
+  those items as carried weapons, must not remember them, and must not drop them.
+  Check the Log tab for no `Drop extra sidearm` entry for the hauled items.
+  After the cargo is unloaded, the pawn's real carried sidearm must still be
+  planned normally.
+- **Missing SS sidearm memory (0.12.2):** load a save where a ranged colonist
+  carries a melee sidearm in inventory but SS's remembered list lacks it. After
+  one planner pass, Armory records `Remember SS sidearm`, and the next snapshot
+  sees the weapon as remembered. The pawn's inventory must be unchanged.
 - **Pacifist:** a colonist incapable of violence is not managed for hand or
   sidearm weapons. Candidate blockers may be shown for reference, but no equip
   or drop job should be issued.

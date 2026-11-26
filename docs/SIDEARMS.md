@@ -1,4 +1,4 @@
-# Sidearm Loadouts and Simple Sidearms Hand Alignment (0.11.x-0.12.1)
+# Sidearm Loadouts and Simple Sidearms Hand Alignment (0.11.x-0.12.2)
 
 Design and decision record for Armory's sidearm management.
 
@@ -200,12 +200,13 @@ Sidearm 2 remains empty with the Simple Sidearms reason.
 
 ## Version
 
-This is **0.11.x-0.12.1**, the sidearm-loadout and SS hand-alignment milestone.
+This is **0.11.x-0.12.2**, the sidearm-loadout and SS hand-alignment milestone.
 0.11.0 shipped reconciliation, rename, multi-line UI, Sidearm 2 selection and
 demands together. 0.11.1 fixed a sidearm left in hand outside combat and a stale
 Sidearm 2 whose range gap disappeared. 0.12.0 aligns SS's per-pawn default
 ranged / preferred melee weapon with the Armory hand. 0.12.1 clarifies blocked
-Sidearm 2 candidates and cleans extra melee / non-weapon SS sidearms.
+Sidearm 2 candidates and cleans extra melee / non-weapon SS sidearms. 0.12.2
+excludes Pick Up And Haul cargo and repairs missing SS sidearm memory.
 
 ## Decisions
 
@@ -331,3 +332,19 @@ Live-tested on the current save:
 - Live-tested on the current save: Triss lost an extra Steel knife and an
   SS-remembered Beer sidearm in one planner cycle, leaving Monosword / Dual
   Agony. Build clean: 0 warnings, 0 errors.
+
+## 0.12.2 follow-up: Pick Up And Haul compatibility
+
+Pick Up And Haul stores hauling cargo in the pawn's inventory and tracks it in
+`CompHauledToInventory`. Armory was treating that cargo as carried sidearms,
+which could drop the real remembered sidearm and interfere with hauling.
+
+- `PickUpAndHaulAdapter` reads the PUAH comp through reflection.
+- Hauled items are excluded from carried-weapon scoring, counts, best carried
+  hand, UI text, SS memory repair and all drop paths.
+- `SimpleSidearmsAdapter.DropSidearm` refuses hauled items as a final guard.
+- If a planned carried sidearm is missing from SS memory, Armory calls
+  `InformOfAddedSidearm` and records `Remember SS sidearm`.
+- Verified on the current save: Grant and Jerry regained their remembered steel
+  gladius; a synthetic hauled plasteel gladius was ignored and not dropped.
+  Build clean: 0 warnings, 0 errors.

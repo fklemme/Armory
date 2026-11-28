@@ -1,4 +1,4 @@
-# Sidearm Loadouts and Simple Sidearms Hand Alignment (0.11.x-0.12.2)
+# Sidearm Loadouts and Simple Sidearms Hand Alignment (0.11.x-0.12.4)
 
 Design and decision record for Armory's sidearm management.
 
@@ -200,13 +200,14 @@ Sidearm 2 remains empty with the Simple Sidearms reason.
 
 ## Version
 
-This is **0.11.x-0.12.2**, the sidearm-loadout and SS hand-alignment milestone.
+This is **0.11.x-0.12.4**, the sidearm-loadout and SS hand-alignment milestone.
 0.11.0 shipped reconciliation, rename, multi-line UI, Sidearm 2 selection and
 demands together. 0.11.1 fixed a sidearm left in hand outside combat and a stale
 Sidearm 2 whose range gap disappeared. 0.12.0 aligns SS's per-pawn default
 ranged / preferred melee weapon with the Armory hand. 0.12.1 clarifies blocked
 Sidearm 2 candidates and cleans extra melee / non-weapon SS sidearms. 0.12.2
-excludes Pick Up And Haul cargo and repairs missing SS sidearm memory.
+excludes Pick Up And Haul cargo and repairs missing SS sidearm memory. 0.12.3
+shows the real post-drop SS blocker and fixes redundant Sidearm 2 cleanup.
 
 ## Decisions
 
@@ -348,3 +349,35 @@ which could drop the real remembered sidearm and interfere with hauling.
 - Verified on the current save: Grant and Jerry regained their remembered steel
   gladius; a synthetic hauled plasteel gladius was ignored and not dropped.
   Build clean: 0 warnings, 0 errors.
+
+## 0.12.4 follow-up: safety and consistency
+
+- Coverage: a band is weak relative to the Hand + Sidearm 1 loadout's own
+  strongest band; candidates only earn credit for closing that existing gap (no
+  candidate-created reference). The carried Sidearm 2 is chosen by coverage.
+- Cleanup keepers: hand, logical hand, Sidearm 1, Sidearm 2; SS's QuickSwitch
+  pick only while hand alignment is inactive. All-protected extras wait.
+- Memory repair and restoration require the weapon to be in the pawn's own
+  inventory and not PUAH cargo; a pawn is not acted on again until a snapshot
+  started after its last Armory action. This removed the 0.12.3 drop/remember
+  loop.
+- Drop-first only for SS slot-count blockers, after deep reachability and live
+  duplicate checks.
+
+## 0.12.3 follow-up: drop-first blockers and redundant Sidearm 2 cleanup
+
+(The cleanup part was reversed in 0.12.4.)
+
+SS checks total slots before some per-type limits. A carbine could therefore show
+`All sidearm slots are full` initially but still be too heavy after freeing a slot.
+The Sidearm 2 detail row now requires `Ready || UpgradeAfterDrop` before calling
+it an upgrade and displays the deeper blocker when drop-first validation fails.
+
+Extra cleanup no longer protects BestCarriedSidearmTwo unconditionally. The
+current hand, best carried hand and Sidearm 1 remain protected, but a redundant
+Sidearm 2 can be dropped so it cannot keep SS full through every replacement.
+
+Verified on an isolated current save: Rathat's 3 kg Carbine shows `Too heavy for a
+ranged sidearm` and Love's SMG stays put. Hashoytt's extra Bolt-action rifle is
+dropped once, his Battle rifle stays carried, and the former drop/restore loop is
+gone. Build clean: 0 warnings, 0 errors.

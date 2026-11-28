@@ -1,9 +1,13 @@
 # Steam Workshop release copy and checklist
 
-Status: **0.12.2 development build**. The Workshop item was created with 0.9.2
+Status: **0.12.4 development build**. The Workshop item was created with 0.9.2
 and updated to 0.10.8 on 21 November 2026; its page is being made public.
-0.12.2 is not uploaded yet. Any remaining Steam automated content check is
-external. 0.12.2 excludes Pick Up And Haul cargo from sidearm planning and drops,
+0.12.4 is not uploaded yet. 0.12.4 is a management safety pass: no automation
+from stale analysis, manual pauses also cover sidearms, stricter ownership and
+cargo checks, and consistent Sidearm 2 coverage, demand and UI wording. Any remaining Steam automated content check is
+external. 0.12.3 shows the real post-drop sidearm blocker and fixes extra-sidearm
+cleanup that could cause a drop/restore loop. 0.12.2 excludes Pick Up And Haul
+cargo from sidearm planning and drops,
 and repairs carried sidearms whose Simple Sidearms memory was lost. 0.12.1 adds
 blocked Sidearm 2 clarity and cleans up extra melee and non-weapon Simple
 Sidearms sidearms. 0.12.0 aligns Simple Sidearms' per-pawn
@@ -27,7 +31,8 @@ loadouts, duplicate cleanup and multi-line Colonists rows; 0.11.1 adds
 left-over-sidearm cleanup and persistent diagnostics; 0.12.0 aligns Simple
 Sidearms' hand preference with Armory; 0.12.1 clarifies blocked Sidearm 2 rows
 and cleans extra melee / non-weapon SS sidearms; 0.12.2 excludes Pick Up And Haul
-cargo and repairs missing SS sidearm memory. Test locally before
+cargo and repairs missing SS sidearm memory; 0.12.3 fixes misleading drop-first
+upgrade labels and redundant Sidearm 2 cleanup. Test locally before
 uploading an update. Do not bump to 1.0 yet.
 
 - Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224
@@ -103,7 +108,7 @@ After the upload:
 - For a true subscriber test, temporarily move the local release copy out of
   `RimWorld\Mods` (or use a separate RimWorld install/Steam account), restart,
   and load a colony with only the Workshop copy active.
-- Check the mod icon, banner, tabs, version `0.12.2`, default-on automation,
+- Check the mod icon, banner, tabs, version `0.12.4`, default-on automation,
   colonist-bar order, the `Best vs current` column, the `Change type` /
   `Change range` buttons, the Weapons percentage accuracy columns/role filters,
   the material-specific Upgrades rows/icon costs, and that Crafted bills are

@@ -501,6 +501,17 @@ namespace Armory
             return false;
         }
 
+        /// <summary>
+        /// The exact Sidearm 1 replacement target used by planner, demand and UI.
+        /// A non-droppable keeper suppresses automatic replacement demand.
+        /// </summary>
+        public bool TryGetSidearmOneReplacement(out float score, out ThingWithComps thing)
+        {
+            score = BestCarriedBackupScore;
+            thing = BestCarriedBackup;
+            return thing != null && Eligibility.IsDroppableSidearm(thing);
+        }
+
         /// <summary>Number of carried combat weapons of the given type, including the drawn weapon.</summary>
         public int CountCarried(bool ranged)
         {
@@ -570,6 +581,41 @@ namespace Armory
             return candidate.Score / baseline - 1f;
         }
 
+        private ThingWithComps ResolveHandBaseline(out float score)
+        {
+            score = 0f;
+            ThingWithComps weapon = null;
+            if (!RoleIsRanged.HasValue)
+            {
+                score = CurrentScore;
+                return Current;
+            }
+
+            weapon = BestCarriedPrimary;
+            score = BestCarriedPrimaryScore;
+            if (LogicalHand != null && LogicalHandScore > score)
+            {
+                weapon = LogicalHand;
+                score = LogicalHandScore;
+            }
+            bool currentIsHand = Current != null && !DrawnSidearm && IsHandType(Current.def);
+            if (currentIsHand && CurrentScore > score)
+            {
+                weapon = Current;
+                score = CurrentScore;
+            }
+            return weapon;
+        }
+
+        public ThingWithComps HandBaselineWeapon
+        {
+            get
+            {
+                float score;
+                return ResolveHandBaseline(out score);
+            }
+        }
+
         /// <summary>
         /// Score the hand slot must beat. If the equipped weapon is the other type (the hand
         /// type changed, or SS has not switched yet), its score is not comparable to hand
@@ -579,22 +625,9 @@ namespace Armory
         {
             get
             {
-                if (!RoleIsRanged.HasValue)
-                {
-                    return CurrentScore;
-                }
-                bool currentIsHand = Current != null && !DrawnSidearm &&
-                                     IsHandType(Current.def);
-                float baseline = BestCarriedPrimaryScore;
-                if (LogicalHand != null && LogicalHandScore > baseline)
-                {
-                    baseline = LogicalHandScore;
-                }
-                if (currentIsHand && CurrentScore > baseline)
-                {
-                    baseline = CurrentScore;
-                }
-                return baseline;
+                float score;
+                ResolveHandBaseline(out score);
+                return score;
             }
         }
     }
@@ -815,6 +848,12 @@ namespace Armory
     {
         public Map Map;
         public int BuiltTick;
+
+        /// <summary>
+        /// Tick when the build started. Pawn state is captured after this point, so an
+        /// Armory action at or after this tick may not be reflected in the snapshot.
+        /// </summary>
+        public int StartedTick;
         public float BuiltRealtime;
         public readonly List<WeaponInfo> Weapons = new List<WeaponInfo>();
         public readonly List<PawnAnalysis> Pawns = new List<PawnAnalysis>();

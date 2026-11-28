@@ -181,7 +181,7 @@ overwrite your changes.
 - Check at 1920x1080 with UI scale 1.0 and 1.25. The Workshop gallery uses 1.25
   for legibility; both scales use the same 1280x720 window layout.
 
-### Testing sidearm loadouts (0.11.x-0.12.2)
+### Testing sidearm loadouts (0.11.x-0.12.4)
 
 Use the isolated save with Simple Sidearms enabled. The test config should have
 three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
@@ -255,6 +255,30 @@ three total SS slots including the hand, otherwise Sidearm 2 cannot fit.
   carries a melee sidearm in inventory but SS's remembered list lacks it. After
   one planner pass, Armory records `Remember SS sidearm`, and the next snapshot
   sees the weapon as remembered. The pawn's inventory must be unchanged.
+- **Post-drop blocker (0.12.3):** with full SS slots and a high-coverage weapon
+  that also exceeds the per-type mass cap, the detail row must show the mass
+  blocker, not `Upgrade, replaces current`. The old sidearm must remain carried
+  and no drop/equip decision should be issued for that candidate. Rathat's 3 kg
+  excellent Carbine versus Love's SMG is the regression case.
+- **No drop/remember loop (0.12.4):** run the current save 3600 frames at
+  Ultrafast with planner/scan 60. After any `Drop extra sidearm`, the same
+  instance must never get `Remember SS sidearm` or be picked up again. Expected on
+  the 28 November save: Grant drops Charge SMG once, Hashoytt Battle rifle once.
+- **Automation still runs (0.12.4):** drop a colonist's Sidearm 1 through SS at
+  test start; a `Queue Sidearm 1` decision must follow. Zero decisions in a run
+  where something is clearly needed means the planner is starved.
+- **Manual pause covers sidearms (0.12.4):** manually equip another weapon; no
+  sidearm drop/add/memory change for that colonist until the pause expires.
+- **Unreachable replacement (0.12.4):** wall off a better sidearm; the old
+  sidearm must stay carried and the row must show the path/reservation blocker.
+- **Tools (0.12.4):** a carried fire extinguisher must not count as a sidearm
+  and must not cause a real sidearm to be dropped; it is never auto-dropped.
+- **Redundant Sidearm 2 cleanup (0.12.3, superseded by 0.12.4 keeper policy):** carry a ranged hand, a different best
+  carried ranged hand candidate, and a third ranged Sidearm 2 beyond the loadout.
+  Cleanup must drop one redundant sidearm while preserving the equipped and best
+  carried hand candidates. It must not repeatedly record DropBackup followed by
+  SkipUpgrade because another protected extra keeps SS full. Hashoytt's Sniper /
+  Battle rifle / Bolt-action rifle set is the regression case.
 - **Pacifist:** a colonist incapable of violence is not managed for hand or
   sidearm weapons. Candidate blockers may be shown for reference, but no equip
   or drop job should be issued.

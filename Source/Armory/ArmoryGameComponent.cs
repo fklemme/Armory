@@ -40,6 +40,8 @@ namespace Armory
         public ArmoryGameComponent(Game game)
         {
             Instance = this;
+            Compatibility.SimpleSidearmsAdapter.ResetRuntimeFailures();
+            Compatibility.PickUpAndHaulAdapter.ResetRuntimeFailures();
             ArmoryPlanner.Reset();
             ArmoryDiagnostics.StartSession();
         }

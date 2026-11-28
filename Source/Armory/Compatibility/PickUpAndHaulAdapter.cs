@@ -18,6 +18,7 @@ namespace Armory.Compatibility
         private const string CompTypeName = "PickUpAndHaul.CompHauledToInventory";
 
         private static bool initialized;
+        private static bool modPresent;
         private static bool active;
         private static bool failed;
         private static Type compType;
@@ -30,6 +31,32 @@ namespace Armory.Compatibility
                 EnsureInitialized();
                 return active;
             }
+        }
+
+        /// <summary>
+        /// True when PUAH is present but this pawn's cargo state cannot be determined.
+        /// Callers must block inventory mutations rather than assuming there is no cargo.
+        /// </summary>
+        public static bool CargoStateUnknown(Pawn pawn)
+        {
+            EnsureInitialized();
+            if (!modPresent)
+            {
+                return false;
+            }
+            if (!active || failed || compType == null || pawn == null || pawn.AllComps == null)
+            {
+                return true;
+            }
+            for (int i = 0; i < pawn.AllComps.Count; i++)
+            {
+                ThingComp comp = pawn.AllComps[i];
+                if (comp != null && compType.IsInstanceOfType(comp))
+                {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /// <summary>
@@ -53,7 +80,13 @@ namespace Armory.Compatibility
                 }
                 try
                 {
-                    return getHashSetMethod.Invoke(comp, null) as HashSet<Thing>;
+                    HashSet<Thing> result = getHashSetMethod.Invoke(comp, null) as HashSet<Thing>;
+                    if (result == null)
+                    {
+                        Disable("GetHashSet returned no set",
+                            new InvalidCastException("Expected HashSet<Thing>."));
+                    }
+                    return result;
                 }
                 catch (Exception exception)
                 {
@@ -81,8 +114,9 @@ namespace Armory.Compatibility
                 return;
             }
             initialized = true;
+            modPresent = IsModActive();
 
-            if (!IsModActive())
+            if (!modPresent)
             {
                 return;
             }
@@ -91,7 +125,7 @@ namespace Armory.Compatibility
             if (compType == null)
             {
                 Log.Warning("[Armory] Pick Up And Haul is loaded but " + CompTypeName +
-                            " was not found; hauled items will be treated as carried.");
+                            " was not found; sidearm inventory mutations will be blocked.");
                 return;
             }
 
@@ -104,7 +138,7 @@ namespace Armory.Compatibility
             if (getHashSetMethod == null)
             {
                 Log.Warning("[Armory] Pick Up And Haul is loaded but GetHashSet was not found; " +
-                            "hauled items will be treated as carried.");
+                            "sidearm inventory mutations will be blocked.");
                 return;
             }
 
@@ -156,12 +190,24 @@ namespace Armory.Compatibility
             return null;
         }
 
+        /// <summary>Clears runtime failure latches for a new game; init reruns lazily.</summary>
+        public static void ResetRuntimeFailures()
+        {
+            if (!failed)
+            {
+                return;
+            }
+            failed = false;
+            active = false;
+            initialized = false;
+        }
+
         private static void Disable(string context, Exception exception)
         {
             if (!failed)
             {
                 Log.Warning("[Armory] Pick Up And Haul " + context + " failed; " +
-                            "hauled items will be treated as carried: " +
+                            "sidearm inventory mutations will be blocked: " +
                             exception.GetType().Name + ": " + exception.Message);
             }
             failed = true;

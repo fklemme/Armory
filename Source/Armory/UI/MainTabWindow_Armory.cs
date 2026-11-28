@@ -423,7 +423,7 @@ namespace Armory
 
             TooltipHandler.TipRegion(loadout,
                 showSidearms
-                    ? "The hand weapon and the two managed sidearm slots. Extra sidearms are dropped automatically."
+                    ? "The hand weapon and the two managed sidearm slots. Extra sidearms are cleaned up when automation is enabled; keeper conflicts are shown in the status."
                     : "The equipped hand weapon. Sidearm slots require Simple Sidearms.");
             TooltipHandler.TipRegion(status,
                 "What Armory will do for this colonist, or why it is waiting. Hover a status for the full text.");
@@ -670,45 +670,50 @@ namespace Armory
 
         private static int SidearmOneExtraCount(PawnAnalysis pawn)
         {
-            if (pawn.RoleIsRanged != true)
-            {
-                return 0;
-            }
-            int count = 0;
-            for (int i = 0; i < pawn.CarriedWeapons.Count; i++)
-            {
-                ThingWithComps weapon = pawn.CarriedWeapons[i];
-                if (weapon != null && weapon != pawn.BestCarriedBackup &&
-                    weapon.def != null && weapon.def.IsMeleeWeapon)
-                {
-                    count++;
-                }
-            }
-            return count;
+            return Mathf.Max(0, pawn.CountCarried(false) - 1);
         }
 
         private static int SidearmTwoExtraCount(PawnAnalysis pawn)
         {
-            int count = 0;
+            return Mathf.Max(0, pawn.CountCarried(true) - 2);
+        }
+
+        private static bool HasDeferredExtraCleanup(PawnAnalysis pawn)
+        {
+            if (SidearmOneExtraCount(pawn) <= 0 && SidearmTwoExtraCount(pawn) <= 0)
+            {
+                return false;
+            }
             for (int i = 0; i < pawn.CarriedWeapons.Count; i++)
             {
                 ThingWithComps weapon = pawn.CarriedWeapons[i];
-                if (weapon == null || weapon == pawn.BestCarriedSidearmTwo ||
-                    weapon == pawn.RangedHand || weapon.def == null ||
-                    !weapon.def.IsRangedWeapon)
+                if (weapon == null || weapon.def == null ||
+                    weapon == pawn.Current || weapon == pawn.LogicalHand ||
+                    (weapon == pawn.BestCarriedPrimary && ArmoryPlanner.ProtectsCarriedPrimary(pawn)) ||
+                    weapon == pawn.BestCarriedBackup || weapon == pawn.BestCarriedSidearmTwo)
                 {
                     continue;
                 }
-                if (pawn.RoleIsRanged == true)
+                bool extraType = SidearmOneExtraCount(pawn) > 0 && weapon.def.IsMeleeWeapon ||
+                                 SidearmTwoExtraCount(pawn) > 0 && weapon.def.IsRangedWeapon;
+                if (extraType && Eligibility.IsDroppableSidearm(weapon))
                 {
-                    count++;
-                }
-                else if (weapon != pawn.BestCarriedBackup)
-                {
-                    count++;
+                    return false;
                 }
             }
-            return count;
+            return true;
+        }
+
+        private static string ExtraCleanupText(PawnAnalysis pawn)
+        {
+            if (!ArmoryMod.AutomationActive || ArmoryMod.Settings != null &&
+                !ArmoryMod.Settings.manageSidearms)
+            {
+                return "Extras are retained while sidearm automation is off.";
+            }
+            return HasDeferredExtraCleanup(pawn)
+                ? "Extras are retained while the protected hand/sidearm choices conflict."
+                : "Extras will be dropped automatically.";
         }
 
         private static string SidearmOneTooltip(PawnAnalysis pawn, string text)
@@ -726,7 +731,7 @@ namespace Armory
             return string.Format("Carried Sidearm 1: {0} (score {1:0}). {2}",
                 text, pawn.BestCarriedBackupScore,
                 SidearmOneExtraCount(pawn) > 0
-                    ? "Extras will be dropped automatically."
+                    ? ExtraCleanupText(pawn)
                     : "Armory keeps one opposite-type sidearm.");
         }
 
@@ -738,6 +743,10 @@ namespace Armory
             }
             if (pawn.BestCarriedSidearmTwo == null)
             {
+                if (pawn.BestCarriedBackup == null)
+                {
+                    return "No Sidearm 2 carried. Sidearm 2 waits for Sidearm 1.";
+                }
                 if (BestReadySidearmTwo(pawn) != null)
                 {
                     return "No Sidearm 2 carried. A ready ranged complement is available.";
@@ -755,7 +764,7 @@ namespace Armory
                     : bestUseful.Blocker;
                 return string.Format(
                     "No Sidearm 2 carried. {0} would cover {1} range ({2}), but " +
-                    "Simple Sidearms blocks it: {3}.",
+                    "it is currently blocked: {3}.",
                     bestUseful.Weapon.Label, band, FormatPct(bestUseful.ComplementGain), blocker);
             }
             ArmorySettings settings = ArmoryMod.Settings;
@@ -769,11 +778,13 @@ namespace Armory
                 text, pawn.BestCarriedSidearmTwoScore, complement,
                 useful
                     ? string.Empty
-                    : held
-                        ? " It no longer fills a gap."
-                        : " It will be dropped because it no longer fills a gap.",
+                    : !ArmoryMod.AutomationActive || settings != null && !settings.manageSidearms
+                        ? " It is retained while sidearm automation is off."
+                        : held
+                            ? " It no longer fills a gap."
+                            : " It will be dropped because it no longer fills a gap.",
                 SidearmTwoExtraCount(pawn) > 0
-                    ? " Extras will be dropped automatically."
+                    ? " " + ExtraCleanupText(pawn)
                     : string.Empty);
         }
 
@@ -805,38 +816,53 @@ namespace Armory
             }
 
             int percent = Mathf.RoundToInt(Mathf.Abs(top.Score / pawn.HandBaselineScore - 1f) * 100f);
-            return string.Format("Best available: {0} (score {1:0}) is {2}% {3} than the current hand weapon.",
+            return string.Format("Best available: {0} (score {1:0}) is {2}% {3} than {4}.",
                 top.Weapon.Label, top.Score, percent,
-                top.Score >= pawn.HandBaselineScore ? "better" : "worse");
+                top.Score >= pawn.HandBaselineScore ? "better" : "worse",
+                pawn.HandBaselineWeapon == null
+                    ? "the current hand weapon"
+                    : pawn.HandBaselineWeapon.LabelCap);
         }
 
         private static bool IsDroppableBackup(ThingWithComps thing)
         {
-            return thing != null && !thing.Destroyed && thing.def != null &&
-                   (thing.def.IsRangedWeapon || thing.def.IsMeleeWeapon) &&
-                   !thing.def.destroyOnDrop && thing.GetComp<CompBladelinkWeapon>() == null &&
-                   !Eligibility.IsWorkTool(thing.def);
+            return Eligibility.IsDroppableSidearm(thing);
         }
 
-        private static bool TryGetWorstBackup(PawnAnalysis pawn, out float score)
+        private static bool TryGetReplacementBackup(PawnAnalysis pawn, out float score)
         {
-            score = 0f;
-            bool found = false;
-            for (int i = 0; i < pawn.CarriedSidearms.Count; i++)
+            ThingWithComps thing;
+            return pawn.TryGetSidearmOneReplacement(out score, out thing);
+        }
+
+        private static bool IsHandReady(PawnAnalysis pawn, Candidate candidate,
+            out string reason)
+        {
+            reason = candidate == null ? null : candidate.Blocker;
+            if (pawn == null || candidate == null || candidate.Weapon == null)
             {
-                CarriedSidearm carried = pawn.CarriedSidearms[i];
-                if (!carried.Usable || !pawn.IsBackupType(carried.Thing.def) ||
-                    !IsDroppableBackup(carried.Thing))
-                {
-                    continue;
-                }
-                if (!found || carried.Score < score)
-                {
-                    score = carried.Score;
-                    found = true;
-                }
+                return false;
             }
-            return found;
+            if (!candidate.Ready)
+            {
+                return false;
+            }
+            bool hard;
+            return Eligibility.Check(pawn.Pawn, candidate.Weapon.Thing, true,
+                out reason, out hard);
+        }
+
+        private static bool IsSidearmWorldReady(PawnAnalysis pawn,
+            SidearmCandidate candidate, out string reason)
+        {
+            reason = null;
+            if (pawn == null || candidate == null || candidate.AlreadyCarried ||
+                candidate.Weapon == null)
+            {
+                return false;
+            }
+            return Eligibility.CheckSidearmWorld(pawn.Pawn, candidate.Weapon.Thing, true,
+                out reason);
         }
 
         private static bool IsSidearmReady(PawnAnalysis pawn, SidearmCandidate candidate)
@@ -873,7 +899,7 @@ namespace Armory
                 return null;
             }
             float worst;
-            if (!TryGetWorstBackup(pawn, out worst))
+            if (!TryGetReplacementBackup(pawn, out worst))
             {
                 return null;
             }
@@ -883,6 +909,8 @@ namespace Armory
             {
                 SidearmCandidate candidate = pawn.SidearmCandidates[i];
                 if (!candidate.AlreadyCarried &&
+                    !ArmoryPlanner.IsUpgradeSuppressed(pawn.Pawn, candidate.Weapon.Thing) &&
+                    IsSidearmWorldReady(pawn, candidate, out _) &&
                     (candidate.Ready || candidate.UpgradeAfterDrop) &&
                     candidate.SlotScore > minimum)
                 {
@@ -937,7 +965,8 @@ namespace Armory
             {
                 return null;
             }
-            if (pawn.BestCarriedSidearmTwo == null)
+            if (pawn.BestCarriedSidearmTwo == null ||
+                !IsDroppableBackup(pawn.BestCarriedSidearmTwo))
             {
                 return null;
             }
@@ -948,6 +977,8 @@ namespace Armory
             {
                 SidearmCandidate candidate = pawn.SidearmTwoCandidates[i];
                 if (!candidate.AlreadyCarried &&
+                    !ArmoryPlanner.IsUpgradeSuppressed(pawn.Pawn, candidate.Weapon.Thing) &&
+                    IsSidearmWorldReady(pawn, candidate, out _) &&
                     (candidate.Ready || candidate.UpgradeAfterDrop) &&
                     IsUsefulSidearmTwo(candidate, threshold) &&
                     candidate.SlotScore > minimum)
@@ -1025,6 +1056,19 @@ namespace Armory
                 {
                     return "Sidearm drawn";
                 }
+                if (pawn.HandLocked)
+                {
+                    return "Sidearm in hand (hand locked)";
+                }
+                if (!string.IsNullOrEmpty(pawn.AutomationNote))
+                {
+                    color = new Color(1f, 0.78f, 0.4f);
+                    return "Paused: " + pawn.AutomationNote;
+                }
+                if (pawn.Pawn != null && pawn.Pawn.Drafted)
+                {
+                    return "Sidearm in hand (drafted)";
+                }
                 ArmorySettings activeSettings = ArmoryMod.Settings;
                 float sidearmThreshold = activeSettings == null
                     ? 0.1f
@@ -1051,7 +1095,14 @@ namespace Armory
             if (pawn.SidearmState != null && HasExtraSidearms(pawn))
             {
                 color = BlockedSlotColor;
-                return "Cleaning up sidearms";
+                if (!ArmoryMod.AutomationActive || ArmoryMod.Settings != null &&
+                    !ArmoryMod.Settings.manageSidearms)
+                {
+                    return "Sidearm management off";
+                }
+                return HasDeferredExtraCleanup(pawn)
+                    ? "Extra sidearms: keeper conflict"
+                    : "Cleaning up sidearms";
             }
 
             ArmorySettings settings = ArmoryMod.Settings;
@@ -1111,6 +1162,12 @@ namespace Armory
                 }
                 color = new Color(0.78f, 0.78f, 0.78f);
                 return "Equipped (hand locked)";
+            }
+
+            if (hasHandWish && !IsHandReady(pawn, topReady, out string handReadyReason))
+            {
+                color = BlockedSlotColor;
+                return "Hand blocked: " + handReadyReason;
             }
 
             if (pawn.HandTypeMismatch)
@@ -1430,6 +1487,10 @@ namespace Armory
 
             Candidate bestReady = pawn.TopReady;
             Candidate bestAny = pawn.TopOverall;
+            if (bestReady != null && !IsHandReady(pawn, bestReady, out _))
+            {
+                bestReady = null;
+            }
             float threshold = ArmoryMod.Settings == null ? 0.10f : ArmoryMod.Settings.upgradeThreshold;
             float baselineScore = pawn.HandBaselineScore;
 
@@ -1469,7 +1530,7 @@ namespace Armory
             }
 
             float worstBackup;
-            bool hasWorstBackup = TryGetWorstBackup(pawn, out worstBackup);
+            bool hasReplacementBackup = TryGetReplacementBackup(pawn, out worstBackup);
             float backupMinimum = Mathf.Max(worstBackup, 0.01f) * (1f + threshold);
             int backupLimit = Mathf.Min(pawn.SidearmCandidates.Count, SidearmDisplayLimit);
             bool manageBackups = ArmoryMod.Settings == null || ArmoryMod.Settings.manageSidearms;
@@ -1505,12 +1566,13 @@ namespace Armory
                                       bestReady.Score <= baselineScore * (1f + threshold);
                 if (belowThreshold)
                 {
-                    string baselineLabel = pawn.DrawnSidearm && pawn.LogicalHand != null
-                        ? pawn.LogicalHand.LabelCap +
-                          (pawn.CombatSidearmDraw ? " (stowed hand)" : " (planned hand)")
-                        : pawn.LogicalHand != null && pawn.LogicalHand != pawn.Current
-                            ? pawn.LogicalHand.LabelCap + " (Armory hand)"
-                            : "current weapon";
+                    ThingWithComps baselineWeapon = pawn.HandBaselineWeapon;
+                    string baselineLabel = baselineWeapon == null
+                        ? "current weapon"
+                        : baselineWeapon.LabelCap +
+                          (pawn.DrawnSidearm && baselineWeapon == pawn.LogicalHand
+                              ? pawn.CombatSidearmDraw ? " (stowed hand)" : " (planned hand)"
+                              : baselineWeapon != pawn.Current ? " (carried hand)" : string.Empty);
                     float delta = bestReady.Score / baselineScore - 1f;
                     int percent = Mathf.Max(1, Mathf.RoundToInt(Mathf.Abs(delta) * 100f));
                     int thresholdPercent = Mathf.RoundToInt(threshold * 100f);
@@ -1536,14 +1598,16 @@ namespace Armory
 
             if (bestAny != null && (bestReady == null || bestAny != bestReady))
             {
+                string bestAnyReason;
+                bool bestAnyReady = IsHandReady(pawn, bestAny, out bestAnyReason);
                 string comparison = pawn.HandTypeMismatch
                     ? "type switch"
                     : FormatPct(pawn.DeltaPct(bestAny)) + " vs current";
                 DrawColoredLine(new Rect(0f, cursor, width, 22f),
                     string.Format("Highest-scoring hand weapon: {0}    Score {1:0}  ({2})  - {3}",
                         bestAny.Weapon.Label, bestAny.Score, comparison,
-                        bestAny.Ready ? "can equip" : bestAny.Blocker),
-                    bestAny.Ready ? Color.white : new Color(1f, 0.8f, 0.42f));
+                        bestAnyReady ? "can equip" : bestAnyReason),
+                    bestAnyReady ? Color.white : new Color(1f, 0.8f, 0.42f));
                 cursor += 22f;
             }
 
@@ -1585,10 +1649,12 @@ namespace Armory
                 Rect candidateLabel = new Rect(32f, cursor, Mathf.Max(40f, width - 332f), 22f);
                 DrawCell(candidateLabel, candidate.Weapon.Label, TextAnchor.MiddleLeft);
                 TipCell(candidateLabel, candidate.Weapon.Label);
-                string status = candidate.Ready ? "Can equip" : candidate.Blocker;
+                string handReason;
+                bool handReady = IsHandReady(pawn, candidate, out handReason);
+                string status = handReady ? "Can equip" : handReason;
                 Rect candidateStatus = new Rect(width - 292f, cursor, 170f, 22f);
                 DrawCell(candidateStatus, status, TextAnchor.MiddleLeft,
-                    GameFont.Small, StatusColor(candidate));
+                    GameFont.Small, handReady ? StatusColor(candidate) : BlockedSlotColor);
                 TipCell(candidateStatus, status);
                 Rect candidateScore = new Rect(width - 122f, cursor, 48f, 22f);
                 DrawCell(candidateScore, candidate.Score.ToString("0"), TextAnchor.MiddleRight);
@@ -1658,7 +1724,7 @@ namespace Armory
                 if (SidearmOneExtraCount(pawn) > 0)
                 {
                     DrawCell(new Rect(4f, cursor, width - 8f, 18f),
-                        "Extra Sidearm 1 weapons will be dropped automatically.",
+                        "Extra Sidearm 1: " + ExtraCleanupText(pawn),
                         TextAnchor.MiddleLeft, GameFont.Tiny, BlockedSlotColor);
                     cursor += 18f;
                 }
@@ -1700,11 +1766,27 @@ namespace Armory
                 for (int i = 0; i < backupLimit; i++)
                 {
                     SidearmCandidate candidate = pawn.SidearmCandidates[i];
-                    bool upgrade = manageBackups && hasWorstBackup && replaceWorse &&
+                    string worldReason = null;
+                    bool worldBlocked = (candidate.Ready || candidate.UpgradeAfterDrop) &&
+                                        !IsSidearmWorldReady(pawn, candidate, out worldReason);
+                    bool upgrade = manageBackups && hasReplacementBackup && replaceWorse &&
+                                   !candidate.AlreadyCarried &&
                                    candidate.SlotScore > backupMinimum &&
                                    (candidate.Ready || candidate.UpgradeAfterDrop);
+                    upgrade &= !worldBlocked;
+                    bool suppressed = upgrade &&
+                        ArmoryPlanner.IsUpgradeSuppressed(pawn.Pawn, candidate.Weapon.Thing);
+                    upgrade &= !suppressed;
                     string status;
-                    if (candidate.Ready)
+                    if (suppressed)
+                    {
+                        status = "Recent upgrade failed";
+                    }
+                    else if (worldBlocked)
+                    {
+                        status = worldReason;
+                    }
+                    else if (candidate.Ready)
                     {
                         status = upgrade ? "Upgrade Sidearm 1" : "Can equip";
                     }
@@ -1714,7 +1796,9 @@ namespace Armory
                     }
                     Color statusColor = upgrade
                         ? new Color(0.66f, 0.84f, 0.95f)
-                        : candidate.Ready ? new Color(0.7f, 0.9f, 0.7f) : new Color(1f, 0.8f, 0.42f);
+                        : suppressed || worldBlocked || !candidate.Ready
+                            ? new Color(1f, 0.8f, 0.42f)
+                            : new Color(0.7f, 0.9f, 0.7f);
 
                     DrawCell(new Rect(4f, cursor, 24f, 22f), (i + 1) + ".", TextAnchor.MiddleRight);
                     Rect backupLabel = new Rect(32f, cursor, Mathf.Max(40f, width - 304f), 22f);
@@ -1792,15 +1876,31 @@ namespace Armory
                 {
                     SidearmCandidate candidate = pawn.SidearmTwoCandidates[i];
                     bool useful = IsUsefulSidearmTwo(candidate, sidearmTwoThreshold);
+                    string worldReason = null;
+                    bool worldBlocked = (candidate.Ready || candidate.UpgradeAfterDrop) &&
+                                        !IsSidearmWorldReady(pawn, candidate, out worldReason);
                     bool upgrade = manageBackups && pawn.BestCarriedSidearmTwo != null &&
+                                   IsDroppableBackup(pawn.BestCarriedSidearmTwo) &&
                                    replaceWorse && useful &&
+                                   (candidate.Ready || candidate.UpgradeAfterDrop) &&
                                    candidate.SlotScore >
                                    Mathf.Max(pawn.CarriedSidearmTwoCoverage, 0.01f) *
                                    (1f + sidearmTwoThreshold);
+                    upgrade &= !worldBlocked;
+                    bool suppressed = upgrade &&
+                        ArmoryPlanner.IsUpgradeSuppressed(pawn.Pawn, candidate.Weapon.Thing);
+                    upgrade &= !suppressed;
                     string status;
                     string statusTip;
                     Color statusColor;
-                    if (!useful)
+                    if (suppressed)
+                    {
+                        status = "Recent upgrade failed";
+                        statusTip = "A recent drop-first upgrade failed. Automatic retries " +
+                                    "for this weapon are temporarily paused.";
+                        statusColor = new Color(1f, 0.8f, 0.42f);
+                    }
+                    else if (!useful)
                     {
                         bool lowGain = candidate.ComplementBand.HasValue;
                         status = lowGain ? "Low gain" : "No useful gap";
@@ -1814,6 +1914,12 @@ namespace Armory
                             : "Armory will not add this weapon: it does not close a gap " +
                               "between the Hand and Sidearm 1 range profiles.";
                         statusColor = new Color(0.68f, 0.68f, 0.68f);
+                    }
+                    else if (worldBlocked)
+                    {
+                        status = worldReason;
+                        statusTip = worldReason;
+                        statusColor = new Color(1f, 0.8f, 0.42f);
                     }
                     else if (candidate.Ready)
                     {
@@ -1830,7 +1936,7 @@ namespace Armory
                     {
                         status = upgrade ? "Upgrade, replaces current" : candidate.Blocker;
                         statusTip = upgrade
-                            ? "Dropping the worst carried sidearm would make room for this " +
+                            ? "Dropping the carried Sidearm 2 would make room for this " +
                               "better ranged complement."
                             : candidate.Blocker;
                         statusColor = upgrade
@@ -2283,6 +2389,14 @@ namespace Armory
             {
                 best = row.BestAnyBackupScore;
             }
+            if (row.BestSidearmTwoScore > best)
+            {
+                best = row.BestSidearmTwoScore;
+            }
+            if (row.BestAnySidearmTwoScore > best)
+            {
+                best = row.BestAnySidearmTwoScore;
+            }
             return best;
         }
 
@@ -2501,6 +2615,9 @@ namespace Armory
             RoleBest any = default(RoleBest);
             bool hasReady = false;
             bool hasAny = false;
+            float sidearmThreshold = ArmoryMod.Settings == null
+                ? 0.1f
+                : ArmoryMod.Settings.upgradeThreshold;
             for (int i = 0; i < snapshot.Pawns.Count; i++)
             {
                 PawnAnalysis pawn = snapshot.Pawns[i];
@@ -2512,26 +2629,26 @@ namespace Armory
                 Candidate hand = FindCandidate(pawn, row.Weapon);
                 if (hand != null && !hand.Hard)
                 {
-                    ConsiderRoleCandidate(pawn, hand.Score, hand.Ready, WeaponSlot.Hand,
+                    bool readyNow = hand.Ready && IsHandReady(pawn, hand, out _);
+                    ConsiderRoleCandidate(pawn, hand.Score, readyNow, WeaponSlot.Hand,
                         ref ready, ref hasReady, ref any, ref hasAny);
                 }
 
                 SidearmCandidate backup = FindSidearmCandidate(pawn, row.Weapon);
                 if (backup != null && !backup.AlreadyCarried)
                 {
-                    ConsiderRoleCandidate(pawn, backup.SlotScore, backup.Ready,
+                    bool readyNow = backup.Ready && IsSidearmReady(pawn, backup);
+                    ConsiderRoleCandidate(pawn, backup.SlotScore, readyNow,
                         WeaponSlot.Sidearm1, ref ready, ref hasReady, ref any, ref hasAny);
                 }
 
-                if (hand == null && backup == null)
+                SidearmCandidate sidearmTwo = FindSidearmTwoCandidate(pawn, row.Weapon);
+                if (sidearmTwo != null && !sidearmTwo.AlreadyCarried &&
+                    IsUsefulSidearmTwo(sidearmTwo, sidearmThreshold))
                 {
-                    SidearmCandidate sidearmTwo = FindSidearmTwoCandidate(pawn, row.Weapon);
-                    if (sidearmTwo != null && !sidearmTwo.AlreadyCarried &&
-                        sidearmTwo.ComplementBand.HasValue)
-                    {
-                        ConsiderRoleCandidate(pawn, sidearmTwo.SlotScore, sidearmTwo.Ready,
-                            WeaponSlot.Sidearm2, ref ready, ref hasReady, ref any, ref hasAny);
-                    }
+                    bool readyNow = sidearmTwo.Ready && IsSidearmReady(pawn, sidearmTwo);
+                    ConsiderRoleCandidate(pawn, sidearmTwo.SlotScore, readyNow,
+                        WeaponSlot.Sidearm2, ref ready, ref hasReady, ref any, ref hasAny);
                 }
             }
 
@@ -2552,7 +2669,7 @@ namespace Armory
             WeaponSlot slot, ref RoleBest bestReady, ref bool hasReady, ref RoleBest bestAny,
             ref bool hasAny)
         {
-            if (score <= 0.99f)
+            if (score <= 0.001f)
             {
                 return;
             }
@@ -3078,6 +3195,11 @@ namespace Armory
                     status = ready ? "Can equip in hand" : reason;
                     color = ready ? HandSlotColor : new Color(1f, 0.62f, 0.62f);
                 }
+                else if (backupCandidate != null && backupCandidate.AlreadyCarried)
+                {
+                    status = "Already carried; duplicate not added";
+                    color = BlockedSlotColor;
+                }
                 else if (backupCandidate != null)
                 {
                     string reason;
@@ -3093,11 +3215,23 @@ namespace Armory
                     bool hard;
                     bool ready = Eligibility.CheckSidearm(pawn.Pawn, row.Weapon.Thing, true,
                         out reason, out hard);
+                    float sidearmTwoThreshold = ArmoryMod.Settings == null
+                        ? 0.1f
+                        : ArmoryMod.Settings.upgradeThreshold;
+                    bool useful = IsUsefulSidearmTwo(sidearmTwoCandidate, sidearmTwoThreshold);
                     string complement = sidearmTwoCandidate.ComplementBand.HasValue
                         ? " (" + sidearmTwoCandidate.ComplementText + ")"
                         : string.Empty;
-                    status = ready ? "Can carry as Sidearm 2" + complement : reason;
-                    color = ready ? BackupSlotColor : new Color(1f, 0.62f, 0.62f);
+                    if (ready && !useful)
+                    {
+                        status = "Allowed, but not selected: low coverage gain";
+                        color = new Color(0.68f, 0.68f, 0.68f);
+                    }
+                    else
+                    {
+                        status = ready ? "Can carry as Sidearm 2" + complement : reason;
+                        color = ready ? BackupSlotColor : new Color(1f, 0.62f, 0.62f);
+                    }
                 }
                 Rect statusRect = new Rect(statusX, cursor, statusWidth, 22f);
                 DrawCell(statusRect, status, TextAnchor.MiddleLeft, GameFont.Small, color);
@@ -3284,7 +3418,7 @@ namespace Armory
                     ? (demandPending
                         ? "Calculating upgrade demand..."
                         : (WeaponCatalog.HasObtainable
-                            ? "Every colonist already has their best obtainable weapon for each slot."
+                            ? "No upgrade options were found for eligible colonists and managed slots."
                             : "No obtainable weapon defs were found. Run Armory > Log weapon snapshot and check the log."))
                     : "No upgrade rows match this role/filter. Enable Show owned or choose All.";
                 GUI.color = new Color(0.72f, 0.72f, 0.72f);
@@ -3700,7 +3834,7 @@ namespace Armory
                 rect.height);
             DrawCell(powerRect, "Power", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(powerRect,
-                "Normal-quality base strength before range and colonist fit. Score is the range-aware value used for sorting.");
+                "Base strength before range and colonist fit. Craft, Research and Buy rows assume normal quality; Owned rows use the actual best copy. Score is the range-aware value used for sorting.");
             Rect rangeRect = new Rect(rect.x + columns.RangeX, rect.y, DemandColumns.RangeWidth,
                 rect.height);
             DrawCell(rangeRect, "Range", TextAnchor.MiddleRight, GameFont.Tiny, color);
@@ -4099,10 +4233,11 @@ namespace Armory
             {
                 case DecisionKind.EquipHand:
                     return "Equip hand weapon";
+                // Sidearm pickups are recorded when the job is queued, not completed.
                 case DecisionKind.EquipBackup:
-                    return "Equip Sidearm 1";
+                    return "Queue Sidearm 1";
                 case DecisionKind.EquipSidearmTwo:
-                    return "Equip Sidearm 2";
+                    return "Queue Sidearm 2";
                 case DecisionKind.SkipUpgrade:
                     return "Skip upgrade";
                 case DecisionKind.DropBackup:
@@ -4116,7 +4251,7 @@ namespace Armory
                 case DecisionKind.DropFailed:
                     return "Drop failed";
                 case DecisionKind.RestoreBackup:
-                    return "Restore sidearm";
+                    return "Queue sidearm restore";
                 case DecisionKind.AlignSimpleSidearms:
                     return "Align SS hand";
                 default:

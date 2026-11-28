@@ -22,7 +22,6 @@ namespace Armory
     public sealed class SidearmCoverageModel
     {
         private readonly float[] baseline = new float[CombatScoring.MaxDistance + 1];
-        private readonly float[] reference = new float[CombatScoring.MaxDistance + 1];
         private readonly List<SidearmCandidate> candidates = new List<SidearmCandidate>();
         private readonly float[] scratch = new float[CombatScoring.MaxDistance + 1];
 
@@ -57,12 +56,7 @@ namespace Armory
             candidate.CoverageProfile = new float[scratch.Length];
             for (int distance = 0; distance < scratch.Length; distance++)
             {
-                float value = scratch[distance];
-                candidate.CoverageProfile[distance] = value;
-                if (value > reference[distance])
-                {
-                    reference[distance] = value;
-                }
+                candidate.CoverageProfile[distance] = scratch[distance];
             }
             candidates.Add(candidate);
         }
@@ -72,49 +66,52 @@ namespace Armory
             return BandAverage(baseline, band);
         }
 
-        public float ReferenceBandAverage(RangeBand band)
-        {
-            return BandAverage(reference, band);
-        }
-
         public void Finish()
         {
+            float strongestBaseline = 0f;
+            for (int bandValue = (int)RangeBand.Close;
+                bandValue <= (int)RangeBand.Long; bandValue++)
+            {
+                strongestBaseline = Mathf.Max(strongestBaseline,
+                    BandAverage(baseline, (RangeBand)bandValue));
+            }
+
             for (int i = 0; i < candidates.Count; i++)
             {
                 SidearmCandidate candidate = candidates[i];
                 float total = 0f;
                 float bestGain = 0f;
+                float bestClosure = 0f;
                 RangeBand bestBand = RangeBand.Close;
-                bool foundBand = false;
 
                 for (int bandValue = (int)RangeBand.Close;
                     bandValue <= (int)RangeBand.Long; bandValue++)
                 {
                     RangeBand band = (RangeBand)bandValue;
                     float currentBand = BandAverage(baseline, band);
-                    float referenceBand = BandAverage(reference, band);
                     float candidateBand = BandAverage(candidate.CoverageProfile, band);
-                    float deficit = Mathf.Max(0f, referenceBand - currentBand);
+
+                    // A weak band is weaker than this loadout's own strongest baseline
+                    // band. Candidates cannot create their own reference deficit.
+                    float deficit = Mathf.Max(0f, strongestBaseline - currentBand);
                     float improvement = Mathf.Max(0f, candidateBand - currentBand);
                     float closed = Mathf.Min(deficit, improvement);
-                    float gapRatio = deficit / Mathf.Max(referenceBand, 1f);
-                    float closureRatio = deficit > 0.01f ? closed / deficit : 0f;
-                    total += gapRatio * closureRatio;
+                    float closure = deficit > 0.01f ? closed / deficit : 0f;
+                    float bandScore = deficit / Mathf.Max(strongestBaseline, 1f) * closure;
+                    total += bandScore;
 
                     float gain = improvement / Mathf.Max(currentBand, 1f);
-                    if (gain > bestGain || !foundBand)
+                    if (bandScore > bestClosure)
                     {
+                        bestClosure = bandScore;
                         bestGain = gain;
                         bestBand = band;
-                        foundBand = true;
                     }
                 }
 
-                // Scale the 0..4 band ratio into a display-friendly score range. The
-                // planner only compares candidates by relative value, so scale is free.
                 candidate.SlotScore = total * 100f;
                 candidate.ComplementGain = bestGain;
-                if (bestGain > 0.01f)
+                if (bestClosure > 0.0001f)
                 {
                     candidate.ComplementBand = bestBand;
                     candidate.ComplementText = "covers " +

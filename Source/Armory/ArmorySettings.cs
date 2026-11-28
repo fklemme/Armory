@@ -215,7 +215,7 @@ namespace Armory
                     listing.Label("Armory keeps one hand weapon, one opposite-type Sidearm 1, and an optional ranged Sidearm 2. Sidearm 2 is added only when it closes a real range gap and Simple Sidearms has room for it. Melee colonists can carry two ranged sidearms.");
                     listing.CheckboxLabeled("Upgrade sidearms when a better valid one is available",
                         ref replaceWorseSidearms);
-                    listing.Label("Armory drops duplicate and extra sidearms automatically. It keeps one usable fallback until a legal replacement is ready. Upgrades replace Sidearm 1 or Sidearm 2 in their own slot; Armory never drops one slot to fill the other. The old weapon is dropped first and restored if the new one cannot be added. Dropped weapons stay on the ground.");
+                    listing.Label("Armory drops duplicate and extra sidearms automatically. It keeps one usable fallback until a legal replacement is ready. Upgrades replace Sidearm 1 or Sidearm 2 in their own slot; Armory never drops one slot to fill the other. The old weapon is dropped first; if Simple Sidearms refuses the new one or the job cannot be queued, Armory queues the old weapon for pickup again, but a pickup that fails later is not tracked. Dropped weapons stay on the ground.");
                     listing.Label("Recommended: disable Simple Sidearms' automatic re-equip in its settings so Armory can own sidearm restoration. Armory still works if Simple Sidearms restores a weapon, but it may drop an extra afterwards.");
                 }
             }

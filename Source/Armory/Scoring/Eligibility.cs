@@ -179,6 +179,18 @@ namespace Armory
                    def.equippedStatOffsets != null && def.equippedStatOffsets.Count > 0;
         }
 
+        /// <summary>True when Armory may automatically remove this carried sidearm.</summary>
+        public static bool IsDroppableSidearm(ThingWithComps thing)
+        {
+            // Stacks are not dropped: SS splits off one item and the remainder would
+            // look like a failed drop, so leave modded stackable weapons to the player.
+            return thing != null && !thing.Destroyed && thing.def != null &&
+                   thing.stackCount <= 1 &&
+                   (thing.def.IsRangedWeapon || thing.def.IsMeleeWeapon) &&
+                   !thing.def.destroyOnDrop && thing.GetComp<CompBladelinkWeapon>() == null &&
+                   !IsWorkTool(thing.def);
+        }
+
         private static bool ContainsToolWord(string text)
         {
             return !string.IsNullOrEmpty(text) &&

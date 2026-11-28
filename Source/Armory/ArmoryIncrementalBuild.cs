@@ -39,6 +39,7 @@ namespace Armory
                 {
                     Map = map,
                     BuiltTick = Find.TickManager.TicksGame,
+                    StartedTick = Find.TickManager.TicksGame,
                     BuiltRealtime = Time.realtimeSinceStartup
                 };
                 pawns = map == null
@@ -145,6 +146,9 @@ namespace Armory
 
             private void MergeAnalysis(PawnAnalysis analysis)
             {
+                float sidearmThreshold = ArmoryMod.Settings == null
+                    ? 0.1f
+                    : ArmoryMod.Settings.upgradeThreshold;
                 for (int i = 0; i < analysis.Ranked.Count; i++)
                 {
                     Candidate candidate = analysis.Ranked[i];
@@ -189,7 +193,8 @@ namespace Armory
                 for (int i = 0; i < analysis.SidearmTwoCandidates.Count; i++)
                 {
                     SidearmCandidate sidearm = analysis.SidearmTwoCandidates[i];
-                    if (sidearm.AlreadyCarried || sidearm.SlotScore <= 0.001f)
+                    if (sidearm.AlreadyCarried ||
+                        !IsUsefulSidearmTwo(sidearm, sidearmThreshold))
                     {
                         continue;
                     }
@@ -336,14 +341,24 @@ namespace Armory
                     {
                         continue;
                     }
+                    if (ArmoryMod.Settings != null &&
+                        ArmoryMod.Settings.respectSimpleSidearms &&
+                        pawn.SidearmState != null && pawn.SidearmState.AutomationVeto)
+                    {
+                        // Explicit SS forced/unarmed states are hard vetoes for the
+                        // managed ideal loadout as well as for live automation.
+                        continue;
+                    }
 
                     PawnFitContext context = PawnFitContext.Create(pawn.Pawn);
+                    HashSet<WeaponVariantKey> assignedVariants =
+                        new HashSet<WeaponVariantKey>();
 
                     if (!pawn.HandLocked)
                     {
                         AddSlotWants(rows, pawn, context, craftVariants, researchVariants, true,
-                            pawn.HandBaselineScore, threshold, LabelOf(pawn.Current),
-                            plannedCounts, variety);
+                            pawn.HandBaselineScore, threshold, LabelOf(pawn.HandBaselineWeapon),
+                            plannedCounts, variety, assignedVariants);
                     }
 
                     // Backups need SS's per-pawn memory; without it there is no managed
@@ -353,16 +368,15 @@ namespace Armory
                         continue;
                     }
 
-                    // Match the planner: an upgrade replaces the *worst* carried backup, so a
-                    // pawn with one good and one junk backup still creates demand.
                     float backupBaseline;
-                    ThingWithComps worstBackup;
-                    TryGetWorstBackup(pawn, out backupBaseline, out worstBackup);
+                    ThingWithComps replacementBackup;
+                    TryGetReplacementBackup(pawn, out backupBaseline, out replacementBackup);
                     AddSlotWants(rows, pawn, context, craftVariants, researchVariants, false,
-                        backupBaseline, threshold, LabelOf(worstBackup),
-                        plannedCounts, variety);
+                        backupBaseline, threshold, LabelOf(replacementBackup),
+                        plannedCounts, variety, assignedVariants);
                     AddSidearmTwoWants(rows, pawn, context, craftVariants, researchVariants,
-                        threshold, LabelOf(pawn.BestCarriedSidearmTwo), plannedCounts);
+                        threshold, LabelOf(pawn.BestCarriedSidearmTwo), plannedCounts,
+                        assignedVariants);
                 }
 
                 Finish();

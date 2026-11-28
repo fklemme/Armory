@@ -415,6 +415,20 @@ namespace Armory.Compatibility
             }
         }
 
+        /// <summary>Final ownership/cargo guard for APIs that mutate a carried item.</summary>
+        private static bool OwnsNonHauledInventoryItem(Pawn pawn, ThingWithComps weapon)
+        {
+            if (pawn == null || pawn.inventory == null ||
+                pawn.inventory.innerContainer == null || weapon == null ||
+                weapon.holdingOwner != pawn.inventory.innerContainer ||
+                !pawn.inventory.innerContainer.Contains(weapon) ||
+                PickUpAndHaulAdapter.CargoStateUnknown(pawn))
+            {
+                return false;
+            }
+            return !PickUpAndHaulAdapter.IsHauled(pawn, weapon);
+        }
+
         /// <summary>
         /// Adds a carried sidearm to Simple Sidearms' remembered list through SS's own
         /// method, without equipping or dropping it. Used to repair a sidearm whose
@@ -422,7 +436,7 @@ namespace Armory.Compatibility
         /// </summary>
         public static bool RememberSidearm(Pawn pawn, ThingWithComps weapon)
         {
-            if (!CanRememberSidearm || pawn == null || weapon == null)
+            if (!CanRememberSidearm || !OwnsNonHauledInventoryItem(pawn, weapon))
             {
                 return false;
             }
@@ -609,8 +623,9 @@ namespace Armory.Compatibility
             }
             catch (Exception exception)
             {
+                reason = "Simple Sidearms pickup check failed";
                 Disable("CanPickupSidearmInstance failed", exception);
-                return true;
+                return false;
             }
         }
 
@@ -632,9 +647,8 @@ namespace Armory.Compatibility
                 {
                     return "No free carrying capacity";
                 }
-                // Match SS's own numbers: it compares the def's abstract mass (stuff is
-                // ignored) with the pawn's free inventory capacity.
-                float mass = weapon.def.GetStatValueAbstract(StatDefOf.Mass);
+                // Match SS's own pair-aware abstract mass and free-capacity numbers.
+                float mass = weapon.def.GetStatValueAbstract(StatDefOf.Mass, weapon.Stuff);
                 float free = MassUtility.FreeSpace(pawn);
                 return string.Format("Can't carry ({0:0.##} kg, {1:0.##} kg free)", mass, free);
             }
@@ -675,6 +689,28 @@ namespace Armory.Compatibility
         }
 
         /// <summary>
+        /// True only for an SS slot-count blocker that dropping this exact current
+        /// sidearm necessarily resolves. Mass/free-space failures are not presumed
+        /// drop-solvable without a full virtual-inventory calculation.
+        /// </summary>
+        public static bool SlotBlockerResolvedByDrop(string blocker, ThingWithComps current)
+        {
+            if (current == null || current.def == null || string.IsNullOrEmpty(blocker))
+            {
+                return false;
+            }
+            if (blocker == "All sidearm slots are full")
+            {
+                return true;
+            }
+            if (blocker == "All melee sidearm slots are full")
+            {
+                return current.def.IsMeleeWeapon;
+            }
+            return blocker == "All ranged sidearm slots are full" && current.def.IsRangedWeapon;
+        }
+
+        /// <summary>
         /// SS's per-instance usability rule (biocoding, bonds, ideology role), without the
         /// slot/mass limits. Used to rule out drop-first upgrades that would still be denied.
         /// Returns true when the check is unavailable.
@@ -695,9 +731,10 @@ namespace Armory.Compatibility
             }
             catch (Exception exception)
             {
+                reason = "Simple Sidearms usability check failed";
                 Log.Warning("[Armory] Simple Sidearms sidearm usability check failed: " +
                             exception.GetType().Name + ": " + exception.Message);
-                return true;
+                return false;
             }
         }
 
@@ -751,20 +788,23 @@ namespace Armory.Compatibility
                 }
 
                 float relative = Convert.ToSingle(relativeField.GetValue(settings));
-                float mass = weapon.GetStatValue(StatDefOf.Mass, true);
+                float mass = weapon.def.GetStatValueAbstract(StatDefOf.Mass, weapon.Stuff);
                 float capacity = MassUtility.Capacity(pawn, null);
                 if (mass >= relative * capacity)
                 {
-                    reason = "Too heavy for a sidearm" + (separate && melee ? " (melee)" : string.Empty);
+                    reason = separate
+                        ? (melee ? "Too heavy for a melee sidearm" : "Too heavy for a ranged sidearm")
+                        : "Too heavy for a sidearm";
                     return false;
                 }
                 return true;
             }
             catch (Exception exception)
             {
+                reason = "Simple Sidearms relative-sidearm check failed";
                 Log.Warning("[Armory] Simple Sidearms relative-sidearm check failed: " +
                             exception.GetType().Name + ": " + exception.Message);
-                return true;
+                return false;
             }
         }
 
@@ -806,9 +846,10 @@ namespace Armory.Compatibility
             }
             catch (Exception exception)
             {
+                reason = "Simple Sidearms sidearm-type check failed";
                 Log.Warning("[Armory] Simple Sidearms sidearm-type check failed: " +
                             exception.GetType().Name + ": " + exception.Message);
-                return true;
+                return false;
             }
         }
 
@@ -819,7 +860,8 @@ namespace Armory.Compatibility
         /// </summary>
         public static bool DropSidearm(Pawn pawn, ThingWithComps weapon, bool intentionalDrop, bool unmemorise)
         {
-            if (!CanDropSidearms || pawn == null || weapon == null)
+            if (!CanDropSidearms || pawn == null || weapon == null ||
+                PickUpAndHaulAdapter.CargoStateUnknown(pawn))
             {
                 return false;
             }
@@ -849,7 +891,8 @@ namespace Armory.Compatibility
         public static bool EquipFromInventory(Pawn pawn, ThingWithComps weapon)
         {
             if (!CanEquipFromInventory || pawn == null || weapon == null ||
-                pawn.equipment == null || pawn.equipment.Primary == weapon)
+                pawn.equipment == null || pawn.equipment.Primary == weapon ||
+                !OwnsNonHauledInventoryItem(pawn, weapon))
             {
                 return false;
             }
@@ -880,6 +923,11 @@ namespace Armory.Compatibility
             if (!CanAlignHand || !RespectEnabled || ArmoryMod.Settings == null ||
                 !ArmoryMod.Settings.alignSimpleSidearms || pawn == null || pawn.Drafted ||
                 weapon == null || weapon.def == null)
+            {
+                return false;
+            }
+            bool equipped = pawn.equipment != null && pawn.equipment.Primary == weapon;
+            if (!equipped && !OwnsNonHauledInventoryItem(pawn, weapon))
             {
                 return false;
             }
@@ -1074,12 +1122,17 @@ namespace Armory.Compatibility
             {
                 return true;
             }
+            if (PickUpAndHaulAdapter.CargoStateUnknown(pawn))
+            {
+                return false;
+            }
             if (pawn.inventory != null && pawn.inventory.innerContainer != null)
             {
                 for (int i = 0; i < pawn.inventory.innerContainer.Count; i++)
                 {
                     ThingWithComps weapon = pawn.inventory.innerContainer[i] as ThingWithComps;
-                    if (weapon != null && MatchesPrimaryType(weapon.def, ranged))
+                    if (weapon != null && !PickUpAndHaulAdapter.IsHauled(pawn, weapon) &&
+                        MatchesPrimaryType(weapon.def, ranged))
                     {
                         return true;
                     }
@@ -1117,12 +1170,17 @@ namespace Armory.Compatibility
             {
                 return true;
             }
+            if (PickUpAndHaulAdapter.CargoStateUnknown(pawn))
+            {
+                return false;
+            }
             if (pawn.inventory != null && pawn.inventory.innerContainer != null)
             {
                 for (int i = 0; i < pawn.inventory.innerContainer.Count; i++)
                 {
                     ThingWithComps weapon = pawn.inventory.innerContainer[i] as ThingWithComps;
-                    if (weapon != null && Matches(weapon, def, stuff))
+                    if (weapon != null && !PickUpAndHaulAdapter.IsHauled(pawn, weapon) &&
+                        Matches(weapon, def, stuff))
                     {
                         return true;
                     }
@@ -1433,6 +1491,23 @@ namespace Armory.Compatibility
                 }
             }
             return null;
+        }
+
+        /// <summary>
+        /// Clears runtime failure latches when a new game is constructed, so one
+        /// transient exception does not disable the integration for every later save.
+        /// Initialization reruns lazily on the next use.
+        /// </summary>
+        public static void ResetRuntimeFailures()
+        {
+            if (!failed && !preferredPrimaryCheckFailed)
+            {
+                return;
+            }
+            failed = false;
+            preferredPrimaryCheckFailed = false;
+            active = false;
+            initialized = false;
         }
 
         private static void Disable(string context, Exception exception)

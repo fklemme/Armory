@@ -141,7 +141,7 @@ namespace Armory
             analysis.HandTypeOverride = ArmoryGameComponent.GetHandTypeOverride(pawn);
             CollectSidearms(analysis, context);
 
-            if (analysis.Current != null)
+            if (CanUseLogicalHand(pawn, analysis.Current))
             {
                 analysis.CurrentScore = analysis.CachedScore(context, analysis.Current);
             }
@@ -194,7 +194,8 @@ namespace Armory
             for (int i = 0; i < weapons.Count; i++)
             {
                 WeaponInfo info = weapons[i];
-                if (info.Thing == analysis.Current)
+                if (info.Thing == analysis.Current ||
+                    Eligibility.IsWorkTool(info.Thing.def))
                 {
                     continue;
                 }
@@ -381,8 +382,10 @@ namespace Armory
         {
             bool ranged = analysis.RoleIsRanged.Value;
             ThingWithComps ssChoice = SimpleSidearmsAdapter.GetPreferredCarriedPrimary(analysis.Pawn, ranged);
-            if (ssChoice != null)
+            if (ssChoice != null && analysis.CarriedWeapons.Contains(ssChoice))
             {
+                // SS searches raw inventory, including PUAH cargo and items Armory
+                // excludes. Only a member of the filtered carried set is a baseline.
                 if (ssChoice != analysis.Current)
                 {
                     ConsiderCarried(analysis, context, ssChoice);
@@ -417,7 +420,8 @@ namespace Armory
             for (int i = 0; i < analysis.CarriedWeapons.Count; i++)
             {
                 ThingWithComps weapon = analysis.CarriedWeapons[i];
-                if (weapon == null || !analysis.IsBackupType(weapon.def))
+                if (weapon == null || !analysis.IsBackupType(weapon.def) ||
+                    !IsUsableAsBackup(weapon))
                 {
                     continue;
                 }
@@ -442,11 +446,16 @@ namespace Armory
             ThingWithComps excluded = analysis.RoleIsRanged == true
                 ? analysis.RangedHand
                 : analysis.BestCarriedBackup;
+            SidearmCoverageModel coverage = new SidearmCoverageModel();
+            coverage.AddBaseline(context, analysis.RangedHand);
+            coverage.AddBaseline(context, analysis.BestCarriedBackup);
+            List<SidearmCandidate> evaluated = new List<SidearmCandidate>();
+
             for (int i = 0; i < analysis.CarriedWeapons.Count; i++)
             {
                 ThingWithComps weapon = analysis.CarriedWeapons[i];
                 if (weapon == null || weapon == excluded ||
-                    !analysis.IsSidearmTwoType(weapon.def))
+                    !analysis.IsSidearmTwoType(weapon.def) || !IsUsableAsBackup(weapon))
                 {
                     continue;
                 }
@@ -456,11 +465,32 @@ namespace Armory
                 {
                     continue;
                 }
-                float score = analysis.CachedScore(context, weapon);
-                if (score > analysis.BestCarriedSidearmTwoScore)
+
+                SidearmCandidate candidate = new SidearmCandidate
                 {
-                    analysis.BestCarriedSidearmTwoScore = score;
-                    analysis.BestCarriedSidearmTwo = weapon;
+                    Weapon = new WeaponInfo { Thing = weapon, Label = weapon.LabelCap },
+                    Slot = WeaponSlot.Sidearm2,
+                    Score = analysis.CachedScore(context, weapon),
+                    AlreadyCarried = true
+                };
+                coverage.AddCandidate(context, candidate, weapon);
+                evaluated.Add(candidate);
+            }
+            coverage.Finish();
+
+            float bestCoverage = -1f;
+            float bestGeneric = -1f;
+            for (int i = 0; i < evaluated.Count; i++)
+            {
+                SidearmCandidate candidate = evaluated[i];
+                if (candidate.SlotScore > bestCoverage + 0.001f ||
+                    Mathf.Abs(candidate.SlotScore - bestCoverage) <= 0.001f &&
+                    candidate.Score > bestGeneric)
+                {
+                    bestCoverage = candidate.SlotScore;
+                    bestGeneric = candidate.Score;
+                    analysis.BestCarriedSidearmTwo = candidate.Weapon.Thing;
+                    analysis.BestCarriedSidearmTwoScore = candidate.Score;
                 }
             }
         }
@@ -482,7 +512,8 @@ namespace Armory
             for (int i = 0; i < analysis.CarriedWeapons.Count; i++)
             {
                 ThingWithComps weapon = analysis.CarriedWeapons[i];
-                if (weapon == null || weapon.def == null || !weapon.def.IsRangedWeapon)
+                if (weapon == null || weapon.def == null || !weapon.def.IsRangedWeapon ||
+                    !CanUseLogicalHand(analysis.Pawn, weapon))
                 {
                     continue;
                 }
@@ -510,7 +541,8 @@ namespace Armory
                 for (int i = 0; i < analysis.CarriedWeapons.Count; i++)
                 {
                     ThingWithComps weapon = analysis.CarriedWeapons[i];
-                    if (weapon == null || weapon.def == null || !weapon.def.IsMeleeWeapon)
+                    if (weapon == null || weapon.def == null || !weapon.def.IsMeleeWeapon ||
+                        !CanUseLogicalHand(analysis.Pawn, weapon))
                     {
                         continue;
                     }
@@ -551,7 +583,9 @@ namespace Armory
             }
 
             analysis.DrawnSidearm = true;
-            analysis.CombatSidearmDraw = analysis.Pawn != null && analysis.Pawn.Drafted;
+            // Drafting alone does not prove SS caused the weapon change. Keep manual
+            // protection unless a future adapter can positively identify an SS draw.
+            analysis.CombatSidearmDraw = false;
             analysis.DrawnSidearmName = analysis.Current.LabelCap;
         }
 
@@ -600,29 +634,66 @@ namespace Armory
                     Blocker = alreadyCarried ? Eligibility.AlreadyCarried : reason,
                     AlreadyCarried = alreadyCarried
                 };
-                if (!alreadyCarried && !candidate.Ready && analysis.Available &&
-                    SimpleSidearmsAdapter.CanCheckSidearmType &&
-                    SimpleSidearmsAdapter.CanCheckSidearmUse &&
-                    SimpleSidearmsAdapter.CanCheckRelativeLimits)
+                if (!alreadyCarried && !candidate.Ready)
                 {
-                    // Only promise a drop-first upgrade when the weapon is reachable and
-                    // SS's remaining objection is capacity, not the weapon type itself.
-                    string worldReason;
-                    string ruleReason;
-                    bool ruleHard;
-                    string typeReason;
-                    string useReason;
-                    candidate.UpgradeAfterDrop =
-                        Eligibility.CheckSidearmWorld(analysis.Pawn, info.Thing, false, out worldReason) &&
-                        !Eligibility.CheckSidearmRules(analysis.Pawn, info.Thing, out ruleReason, out ruleHard) &&
-                        SimpleSidearmsAdapter.CanUseSidearm(analysis.Pawn, info.Thing, out useReason) &&
-                        SimpleSidearmsAdapter.IsValidSidearmForPawn(analysis.Pawn, info.Thing, out typeReason);
+                    ResolveUpgradeAfterDrop(analysis, info.Thing, candidate);
                 }
                 analysis.SidearmCandidates.Add(candidate);
             }
 
             analysis.SidearmCandidates.Sort(CompareSidearmCandidates);
             BuildSidearmTwoCandidates(analysis, context, weapons);
+        }
+
+        /// <summary>
+        /// A capacity blocker alone is not enough to promise a drop-first upgrade:
+        /// SS checks total slots before some per-type limits, so the next check after
+        /// a drop can still reject the weapon. Expose that deeper blocker in the UI.
+        /// </summary>
+        private static void ResolveUpgradeAfterDrop(PawnAnalysis analysis,
+            ThingWithComps weapon, SidearmCandidate candidate)
+        {
+            if (!analysis.Available ||
+                !SimpleSidearmsAdapter.CanCheckSidearmType ||
+                !SimpleSidearmsAdapter.CanCheckSidearmUse ||
+                !SimpleSidearmsAdapter.CanCheckRelativeLimits)
+            {
+                return;
+            }
+
+            string worldReason;
+            string ruleReason;
+            bool ruleHard;
+            string useReason;
+            string typeReason;
+            bool world = Eligibility.CheckSidearmWorld(
+                analysis.Pawn, weapon, false, out worldReason);
+            bool rules = Eligibility.CheckSidearmRules(
+                analysis.Pawn, weapon, out ruleReason, out ruleHard);
+            bool use = SimpleSidearmsAdapter.CanUseSidearm(
+                analysis.Pawn, weapon, out useReason);
+            bool validType = SimpleSidearmsAdapter.IsValidSidearmForPawn(
+                analysis.Pawn, weapon, out typeReason);
+            ThingWithComps replaced = candidate.Slot == WeaponSlot.Sidearm2
+                ? analysis.BestCarriedSidearmTwo
+                : analysis.BestCarriedBackup;
+            candidate.UpgradeAfterDrop = world && !rules && use && validType &&
+                SimpleSidearmsAdapter.SlotBlockerResolvedByDrop(ruleReason, replaced);
+            if (candidate.UpgradeAfterDrop)
+            {
+                return;
+            }
+
+            string blocker = !world
+                ? worldReason
+                : !use
+                    ? SimpleSidearmsAdapter.ExplainPickupFailure(
+                        analysis.Pawn, weapon, useReason)
+                    : !validType ? typeReason : ruleReason;
+            if (!string.IsNullOrEmpty(blocker))
+            {
+                candidate.Blocker = blocker;
+            }
         }
 
         private static int CompareSidearmCandidates(SidearmCandidate a, SidearmCandidate b)
@@ -703,21 +774,9 @@ namespace Armory
                     Slot = WeaponSlot.Sidearm2,
                     Blocker = reason
                 };
-                if (!candidate.Ready && analysis.Available &&
-                    SimpleSidearmsAdapter.CanCheckSidearmType &&
-                    SimpleSidearmsAdapter.CanCheckSidearmUse &&
-                    SimpleSidearmsAdapter.CanCheckRelativeLimits)
+                if (!candidate.Ready)
                 {
-                    string worldReason;
-                    string ruleReason;
-                    bool ruleHard;
-                    string typeReason;
-                    string useReason;
-                    candidate.UpgradeAfterDrop =
-                        Eligibility.CheckSidearmWorld(analysis.Pawn, info.Thing, false, out worldReason) &&
-                        !Eligibility.CheckSidearmRules(analysis.Pawn, info.Thing, out ruleReason, out ruleHard) &&
-                        SimpleSidearmsAdapter.CanUseSidearm(analysis.Pawn, info.Thing, out useReason) &&
-                        SimpleSidearmsAdapter.IsValidSidearmForPawn(analysis.Pawn, info.Thing, out typeReason);
+                    ResolveUpgradeAfterDrop(analysis, info.Thing, candidate);
                 }
                 coverage.AddCandidate(context, candidate, info.Thing);
                 analysis.SidearmTwoCandidates.Add(candidate);
@@ -816,13 +875,26 @@ namespace Armory
         {
             return weapon != null && weapon.def != null &&
                    WeaponFilter.IsWeaponDef(weapon.def) &&
+                   !Eligibility.IsWorkTool(weapon.def) &&
                    (weapon.def.IsRangedWeapon || weapon.def.IsMeleeWeapon);
+        }
+
+        private static bool CanUseLogicalHand(Pawn pawn, ThingWithComps weapon)
+        {
+            if (weapon == null || weapon.def == null || Eligibility.IsWorkTool(weapon.def))
+            {
+                return false;
+            }
+            string reason;
+            bool hard;
+            return Eligibility.CanUseCarriedWeapon(pawn, weapon, out reason, out hard);
         }
 
         private static void ConsiderCarried(PawnAnalysis analysis, PawnFitContext context,
             ThingWithComps weapon)
         {
-            if (weapon == null || !analysis.IsHandType(weapon.def))
+            if (!CanUseLogicalHand(analysis.Pawn, weapon) ||
+                !analysis.IsHandType(weapon.def))
             {
                 return;
             }
@@ -891,7 +963,8 @@ namespace Armory
         private static void AddSlotWants(Dictionary<WeaponVariantKey, DemandRow> rows,
             PawnAnalysis pawn, PawnFitContext context, List<WeaponVariant> craftSources,
             List<WeaponVariant> researchSources, bool hand, float baseline, float threshold,
-            string currentLabel, Dictionary<WeaponVariantKey, int> plannedCounts, float variety)
+            string currentLabel, Dictionary<WeaponVariantKey, int> plannedCounts, float variety,
+            HashSet<WeaponVariantKey> assignedVariants)
         {
             float required = baseline * (1f + threshold);
             float bestCraft = 0f;
@@ -907,7 +980,7 @@ namespace Armory
             {
                 float score;
                 if (TryScoreCandidate(pawn, context, craftSources[i], hand, required,
-                        plannedCounts, variety, out score))
+                        plannedCounts, variety, assignedVariants, out score))
                 {
                     craftScores[i] = score;
                     if (score > bestCraft)
@@ -922,7 +995,7 @@ namespace Armory
             {
                 float score;
                 if (TryScoreCandidate(pawn, context, researchSources[i], hand, researchRequired,
-                        plannedCounts, variety, out score))
+                        plannedCounts, variety, assignedVariants, out score))
                 {
                     researchScores[i] = score;
                     if (score > bestResearch)
@@ -942,7 +1015,7 @@ namespace Armory
                 bool isTop = bestCraft > 0f && score >= bestCraft - 0.001f;
                 AddWant(rows, pawn, craftSources[i], score,
                     hand ? WeaponSlot.Hand : WeaponSlot.Sidearm1, baseline, currentLabel, isTop,
-                    plannedCounts);
+                    plannedCounts, assignedVariants);
             }
 
             for (int i = 0; i < researchSources.Count; i++)
@@ -955,7 +1028,7 @@ namespace Armory
                 bool isTop = bestResearch > 0f && score >= bestResearch - 0.001f;
                 AddWant(rows, pawn, researchSources[i], score,
                     hand ? WeaponSlot.Hand : WeaponSlot.Sidearm1, baseline, currentLabel,
-                    isTop, plannedCounts);
+                    isTop, plannedCounts, assignedVariants);
             }
         }
 
@@ -966,11 +1039,18 @@ namespace Armory
         private static void AddSidearmTwoWants(Dictionary<WeaponVariantKey, DemandRow> rows,
             PawnAnalysis pawn, PawnFitContext context, List<WeaponVariant> craftSources,
             List<WeaponVariant> researchSources, float threshold, string currentLabel,
-            Dictionary<WeaponVariantKey, int> plannedCounts)
+            Dictionary<WeaponVariantKey, int> plannedCounts,
+            HashSet<WeaponVariantKey> assignedVariants)
         {
             SidearmCoverageModel coverage = new SidearmCoverageModel();
             coverage.AddBaseline(context, pawn.RangedHand);
             coverage.AddBaseline(context, pawn.BestCarriedBackup);
+            SidearmCandidate carried = null;
+            if (pawn.BestCarriedSidearmTwo != null)
+            {
+                carried = new SidearmCandidate { Slot = WeaponSlot.Sidearm2 };
+                coverage.AddCandidate(context, carried, pawn.BestCarriedSidearmTwo);
+            }
 
             Dictionary<WeaponVariantKey, SidearmCandidate> candidates =
                 new Dictionary<WeaponVariantKey, SidearmCandidate>();
@@ -983,6 +1063,10 @@ namespace Armory
                 for (int i = 0; i < source.Count; i++)
                 {
                     WeaponVariant variant = source[i];
+                    if (assignedVariants != null && assignedVariants.Contains(variant.Key))
+                    {
+                        continue;
+                    }
                     if (!IsSidearmTwoVariant(pawn, variant))
                     {
                         continue;
@@ -1009,7 +1093,7 @@ namespace Armory
             foreach (KeyValuePair<WeaponVariantKey, SidearmCandidate> pair in candidates)
             {
                 SidearmCandidate candidate = pair.Value;
-                if (!IsUsefulSidearmTwo(candidate, threshold))
+                if (!IsSidearmTwoDemandCandidate(candidate, carried, threshold))
                 {
                     continue;
                 }
@@ -1040,7 +1124,7 @@ namespace Armory
                     WeaponVariant variant = source[i];
                     SidearmCandidate candidate;
                     if (!candidates.TryGetValue(variant.Key, out candidate) ||
-                        !IsUsefulSidearmTwo(candidate, threshold))
+                        !IsSidearmTwoDemandCandidate(candidate, carried, threshold))
                     {
                         continue;
                     }
@@ -1051,18 +1135,24 @@ namespace Armory
                     }
 
                     RangeBand band = candidate.ComplementBand ?? RangeBand.Close;
-                    float baseline = coverage.BaselineBandAverage(band);
                     float score = SidearmCoverageModel.BandAverage(
                         candidate.CoverageProfile, band);
-                    if (baseline > 0.01f &&
+                    float baseline = carried == null
+                        ? coverage.BaselineBandAverage(band)
+                        : SidearmCoverageModel.BandAverage(carried.CoverageProfile, band);
+                    if (carried == null && baseline > 0.01f &&
                         score <= baseline * (1f + threshold))
                     {
                         continue;
                     }
 
+                    float gain = carried == null
+                        ? 0f
+                        : candidate.SlotScore / Mathf.Max(carried.SlotScore, 0.01f) - 1f;
                     bool isTop = best > 0f && candidate.SlotScore >= best - 0.001f;
                     AddWant(rows, pawn, variant, score, WeaponSlot.Sidearm2, baseline,
-                        currentLabel, isTop, plannedCounts);
+                        currentLabel, isTop, plannedCounts, assignedVariants, gain,
+                        carried == null);
                 }
             }
         }
@@ -1093,6 +1183,14 @@ namespace Armory
                    candidate.ComplementGain >= threshold;
         }
 
+        private static bool IsSidearmTwoDemandCandidate(SidearmCandidate candidate,
+            SidearmCandidate carried, float threshold)
+        {
+            return IsUsefulSidearmTwo(candidate, threshold) &&
+                   (carried == null || candidate.SlotScore >
+                    carried.SlotScore * (1f + threshold));
+        }
+
         /// <summary>
         /// Scores one candidate for a slot, applying def-level rules and the minimum
         /// improvement. Returns false when the weapon does not belong in that slot or
@@ -1100,7 +1198,8 @@ namespace Armory
         /// </summary>
         private static bool TryScoreCandidate(PawnAnalysis pawn, PawnFitContext context,
             WeaponVariant variant, bool hand, float requiredScore,
-            Dictionary<WeaponVariantKey, int> plannedCounts, float variety, out float score)
+            Dictionary<WeaponVariantKey, int> plannedCounts, float variety,
+            HashSet<WeaponVariantKey> assignedVariants, out float score)
         {
             score = 0f;
             if (variant == null || variant.Source == null || variant.Probe == null ||
@@ -1110,7 +1209,18 @@ namespace Armory
             }
 
             ThingDef def = variant.Def;
-            if (hand ? !pawn.IsHandType(def) : !pawn.IsBackupType(def))
+            if (assignedVariants != null && assignedVariants.Contains(variant.Key))
+            {
+                return false;
+            }
+            if (Eligibility.IsWorkTool(def) ||
+                (hand ? !pawn.IsHandType(def) : !pawn.IsBackupType(def)))
+            {
+                return false;
+            }
+
+            string equipReason;
+            if (!EquipmentUtility.CanEquip(variant.Probe, pawn.Pawn, out equipReason, true))
             {
                 return false;
             }
@@ -1135,6 +1245,7 @@ namespace Armory
                 // suppress demand.
                 string reason;
                 if (!IsUsableAsBackup(variant.Probe) ||
+                    !SimpleSidearmsAdapter.CanUseSidearm(pawn.Pawn, variant.Probe, out reason) ||
                     !SimpleSidearmsAdapter.IsValidSidearmForPawn(pawn.Pawn, variant.Probe,
                         out reason))
                 {
@@ -1160,9 +1271,15 @@ namespace Armory
         private static void AddWant(Dictionary<WeaponVariantKey, DemandRow> rows,
             PawnAnalysis pawn, WeaponVariant variant, float score, WeaponSlot slot,
             float baseline, string currentLabel, bool isTop,
-            Dictionary<WeaponVariantKey, int> plannedCounts)
+            Dictionary<WeaponVariantKey, int> plannedCounts,
+            HashSet<WeaponVariantKey> assignedVariants,
+            float? gainOverride = null, bool? newSlotOverride = null)
         {
             WeaponVariantKey key = variant.Key;
+            if (assignedVariants != null && !assignedVariants.Add(key))
+            {
+                return;
+            }
             DemandRow row;
             if (!rows.TryGetValue(key, out row))
             {
@@ -1174,8 +1291,8 @@ namespace Armory
 
             bool hand = slot == WeaponSlot.Hand;
             bool typeSwitch = hand && pawn.HandTypeMismatch;
-            bool isNew = baseline <= 0.01f && !typeSwitch;
-            float gain = isNew || typeSwitch ? 0f : score / baseline - 1f;
+            bool isNew = newSlotOverride ?? (baseline <= 0.01f && !typeSwitch);
+            float gain = gainOverride ?? (isNew || typeSwitch ? 0f : score / baseline - 1f);
 
             if (slot == WeaponSlot.Hand)
             {
@@ -1260,28 +1377,10 @@ namespace Armory
             return null;
         }
 
-        /// <summary>Worst opposite-type backup, matching the planner's replace-worst rule.</summary>
-        private static bool TryGetWorstBackup(PawnAnalysis pawn, out float score,
+        private static bool TryGetReplacementBackup(PawnAnalysis pawn, out float score,
             out ThingWithComps thing)
         {
-            score = 0f;
-            thing = null;
-            bool found = false;
-            for (int i = 0; i < pawn.CarriedSidearms.Count; i++)
-            {
-                CarriedSidearm carried = pawn.CarriedSidearms[i];
-                if (!carried.Usable || !pawn.IsBackupType(carried.Thing.def))
-                {
-                    continue;
-                }
-                if (!found || carried.Score < score)
-                {
-                    score = carried.Score;
-                    thing = carried.Thing;
-                }
-                found = true;
-            }
-            return found;
+            return pawn.TryGetSidearmOneReplacement(out score, out thing);
         }
 
         private static int CompareColonistOrder(PawnAnalysis a, PawnAnalysis b)

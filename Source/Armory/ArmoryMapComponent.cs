@@ -69,6 +69,20 @@ namespace Armory
             ArmoryPlanner.Run(map);
         }
 
+        /// <summary>
+        /// The current published snapshot without starting a refresh (except the first,
+        /// synchronous build). The planner uses this so that requesting a refresh can
+        /// never make it skip its own pass.
+        /// </summary>
+        public ArmorySnapshot PeekSnapshot()
+        {
+            if (snapshot == null)
+            {
+                BuildSnapshotSynchronous(Time.realtimeSinceStartup);
+            }
+            return snapshot;
+        }
+
         public ArmorySnapshot GetSnapshot(bool force = false)
         {
             int now = Find.TickManager.TicksGame;
@@ -137,6 +151,7 @@ namespace Armory
                     {
                         Map = map,
                         BuiltTick = now,
+                        StartedTick = now,
                         BuiltRealtime = realNow
                     };
                 }

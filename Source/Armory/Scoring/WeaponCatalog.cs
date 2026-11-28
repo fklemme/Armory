@@ -501,7 +501,7 @@ namespace Armory
         /// </summary>
         private static bool IsCandidate(ThingDef def)
         {
-            return WeaponFilter.IsWeaponDef(def) &&
+            return WeaponFilter.IsWeaponDef(def) && !Eligibility.IsWorkTool(def) &&
                    (def.IsRangedWeapon || def.IsMeleeWeapon);
         }
     }

@@ -1,8 +1,9 @@
 # Handoff / project state
 
-**Snapshot:** Armory **0.12.2**, RimWorld **1.6.4871**.
+**Snapshot:** Armory **0.12.4**, RimWorld **1.6.4871**.
 Build is clean (0 warnings, 0 errors). No test hooks remain in source.
-Git repository on `main`; 0.2.3 through 0.12.2 are committed; `v0.6.7-stable`
+Git repository on `main`; 0.2.3 through 0.12.4 are committed (0.12.3 and 0.12.4
+in one commit); `v0.6.7-stable`
 tags the last pre-Demand-rework build.
 
 **Links:** [Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224) ·
@@ -40,11 +41,16 @@ Milestones 0-6 are implemented:
   melee weapons and non-weapon SS sidearms.
 - **0.12.2 patch**: Pick Up And Haul cargo is excluded from loadout analysis and
   drops, and carried sidearms missing from SS memory are remembered again.
+- **0.12.4 patch**: management safety pass (stale-snapshot gate, live ownership
+  checks, manual pause for sidearms, coverage/demand/UI consistency).
+- **0.12.3 patch**: Sidearm 2 rows show the real post-drop SS blocker instead of
+  a false upgrade promise, and redundant Sidearm 2 cleanup no longer causes a
+  drop/restore loop.
 
 **Next:** polish and release prep. Remaining work is container scanning,
 auto-haul, raid arming, localization, and Workshop screenshots/updates. The
 Workshop item was created with 0.9.2 and updated to 0.10.8; its page is being
-made public. 0.12.2 is not uploaded yet. Upload once the private test is good
+made public. 0.12.4 is not uploaded yet. Upload once the private test is good
 enough.
 0.10.0 added the typed hand model, passion-based role assignment and automatic
 hand-type alignment; 0.10.1 polished the UI and list limits; 0.10.2 hardened
@@ -182,6 +188,118 @@ the pistol stayed a useful Sidearm 2; Chef's unremembered sniper was remembered,
 set as default and restored; Kruecke's no-gap Burngun was restored away and
 dropped; Trebo's preferred melee weapon became the persona monosword; with
 alignment off, no SS writes occurred.
+
+---
+
+## 0.12.4 - management safety and consistency pass
+
+A full audit of 0.12.3 (planner, snapshot/demand, UI, SS/PUAH adapters) plus a
+3600-frame isolated run found a live loop: after `Drop extra sidearm`, memory
+repair used the cached analysis and called SS `InformOfAddedSidearm` for the
+weapon already on the ground, so SS retrieved it and it was dropped again (Grant
+6 pairs, Hashoytt 9 pairs). The 0.12.3 cleanup change also dropped the selected
+Sidearm 2 while keeping SS's QuickSwitch pick.
+
+Safety:
+
+- Memory repair, hand restoration and hand alignment require live ownership:
+  the item must be in the pawn's own inventory (`holdingOwner`) and not PUAH
+  cargo. Enforced in the planner and as the final guard in the SS adapter.
+- Staleness gate: snapshots record `StartedTick`; a pawn Armory acted on at or
+  after that tick is skipped until a newer snapshot. The planner uses the
+  published snapshot (`PeekSnapshot`) and requests a refresh afterwards. (A first
+  attempt that skipped whenever a refresh was running starved automation
+  entirely; verified and replaced.)
+- One mutation per pawn per pass: stale non-weapon cleanup and memory repair
+  run after the sidearm cooldown; direct drops and memory repair start it; a
+  drop-first upgrade that dropped and rolled back ends the pass.
+- Manual-change pause now also gates sidearm management; SS combat draws no
+  longer clear a manual pause; drafted + different weapon is no longer assumed
+  to be an SS draw; stale `lastIssuedWeapon` is cleared.
+- A drawn sidearm whose restore fails or is deferred no longer falls through to
+  a vanilla Equip job.
+- Drop-first: deep reachability/reservation check and live duplicate guard
+  (`AlreadyCarriesLive` is now used) before dropping; only SS slot-count
+  blockers count as drop-solvable; recent failures show `Recent upgrade failed`.
+- Reflected SS rule checks fail closed; unknown PUAH cargo state blocks inventory
+  mutations; failure latches reset per new game; stacked weapons are never
+  auto-dropped; drop results are reconciled from actual inventory state.
+- SS QuickSwitch pick is only a baseline when it is in the filtered carried set
+  (excludes PUAH cargo); `CarriesType`/`CarriesPair` ignore cargo.
+
+Consistency:
+
+- Work tools are excluded from Hand candidates, carried slot resolution, counts
+  and demand (still never auto-dropped). Carried sidearms use the same
+  manual-use rules as loose candidates. Unusable carried weapons no longer
+  become the logical hand or inflate the hand baseline.
+- Sidearm 2 coverage: weak bands are measured against the loadout's own
+  strongest band (no candidate-created reference); the displayed band is the one
+  with the largest real closure; the carried Sidearm 2 is chosen by coverage.
+- Cleanup keepers: hand, logical hand, Sidearm 1, Sidearm 2; SS QuickSwitch pick
+  only while alignment is inactive. All-protected extras defer with
+  `Extra sidearms: keeper conflict`.
+- Demand: occupied Sidearm 2 must beat the carried one by the threshold and
+  shows gain against it; empty slots show `new slot`; one want per pawn per
+  variant (Hand > Sidearm 1 > Sidearm 2); SS vetoes excluded; hypothetical
+  equippability and SS usability checked for Hand/Sidearm 1.
+- Sidearm 1 replacement target is `BestCarriedBackup` in planner, demand and UI.
+- UI: deep readiness for visible actionable labels; duplicate/non-droppable/
+  suppressed candidates not shown as upgrades; cleanup text gated on automation;
+  Weapons tab honours the Sidearm 2 threshold and includes Sidearm 2 in Best;
+  hand comparisons name the weapon that supplied the baseline; Log labels say
+  `Queue Sidearm 1/2` and `Queue sidearm restore`.
+
+Verified on isolated copies of the 28 November save, 3600 Ultrafast frames:
+
+- Before the staleness fix: Grant/Hashoytt drop/remember loops (15 pairs).
+- Final build: 4 decisions total. Kruecke's deliberately dropped mace was
+  re-equipped (positive control); Grant dropped the Charge SMG once, Hashoytt
+  the Battle rifle once; neither was re-remembered or picked up again; Grant
+  then took the dropped good Battle rifle as a 10% hand upgrade. Rathat kept
+  Love's SMG; no Carbine attempt. No duplicate per-pawn demand wants.
+- Build clean: 0 warnings, 0 errors.
+
+---
+
+## 0.12.3 - accurate drop-first blockers and extra-sidearm cleanup
+
+> Superseded in 0.12.4: the cleanup change below (Sidearm 2 unprotected) was
+> reversed; see the 0.12.4 keeper policy.
+
+Rathat's excellent Carbine showed `Upgrade, replaces current` and +108% gain, but
+stayed on the ground while Love's SMG remained Sidearm 2. The first SS check
+reported `All sidearm slots are full`; the deeper drop-first check rejected the
+3 kg Carbine as `Too heavy for a sidearm` because SS evaluates its total-slot
+limit before the per-ranged-sidearm relative-mass limit. The detail row's upgrade
+label checked coverage but not `Ready || UpgradeAfterDrop`, so it promised an
+upgrade the planner correctly refused.
+
+Hashoytt exposed a related cleanup failure. His sniper hand, Battle rifle hand
+candidate and Bolt-action Sidearm 2 exceeded the ranged allowance. Cleanup
+protected all three, found nothing to drop, then repeatedly dropped the Bolt-action
+for a Charge pistol; SS was still full because the Battle rifle remained, so the
+old sidearm was restored.
+
+Fix:
+
+- Shared drop-first validation now replaces the initial capacity blocker with the
+  real world, usability or per-type blocker when the candidate cannot be equipped
+  after a drop. Relative-mass messages name melee/ranged explicitly.
+- Sidearm 2 detail rows only say `Upgrade` when the candidate is ready or passes
+  `UpgradeAfterDrop`, matching the planner and summary status.
+- Extra-sidearm cleanup still protects the current hand, best carried hand and
+  Sidearm 1, but no longer treats BestCarriedSidearmTwo as untouchable. If it is
+  the redundant ranged weapon, it is dropped once instead of causing a loop.
+
+Verified on an isolated copy of the 28 November save:
+
+- Rathat's Carbine reports `Too heavy for a ranged sidearm`; Love's SMG and the
+  Uranium mace remain carried and no Rathat decision is recorded.
+- Hashoytt's Bolt-action rifle is dropped once as `Extra ranged sidearm`; the
+  Battle rifle remains as Sidearm 2 and there is no further DropBackup /
+  SkipUpgrade cycle during the 900-frame Ultrafast run.
+- Build clean: 0 warnings, 0 errors. Quicktest clean.
 
 ---
 
@@ -1477,19 +1595,30 @@ These are easy to break; keep them in mind.
 31. **Weapons tab status is slot-based.** `Hand`/`Backup` mean a ready user in
     that slot; `Hand blocked`/`Backup blocked` mean only blocked users exist;
     `No user` means neither slot can use it. It is not a demand claim.
-32. **Backup upgrades are add-first when there is room, drop-first at the cap.**
-    With a free SS slot: check the candidate, queue `EquipSecondary`, then
-    `DropSidearm(old, true, true)`. At the cap: pre-check
-    `isValidSidearm` + `canUseSidearmInstance`, drop the worst same-type backup,
-    re-check `CanPickupSidearmInstance`, queue the new weapon, and requeue the old
-    one if SS still refuses. This is the only place Armory removes a weapon.
-33. **Carried backup scores** come from `PawnAnalysis.CarriedSidearms` (combat
-    weapons only). `BestCarriedBackup` is the highest-scoring one and is used for
-    display. Demand uses the **worst** carried backup as its baseline, matching
-    the planner's replace-worst rule.
-34. **Drop targets exclude** persona weapons (`CompBladelinkWeapon`) and
-    `destroyOnDrop` items. The worst same-type backup is chosen; the equipped
-    hand weapon is never a drop target.
+32. **Sidearm replacements are drop-first (since 0.11/0.12.4).** `UpgradeSidearm`
+    deep-checks the candidate (reachability, reservation, live duplicate guard,
+    SS type/use), drops the current slot weapon with `DropSidearm(old, true,
+    true)`, re-checks `Eligibility.CheckSidearmRules`, then queues `EquipSecondary`. If SS
+    refuses or the job is rejected the old weapon is requeued and the pawn's pass
+    ends. Only SS slot-count blockers are treated as drop-solvable
+    (`SlotBlockerResolvedByDrop`). Extras, unusable sidearms, no-gap Sidearm 2 and
+    SS-remembered non-weapons are also dropped (see 0.12.x sections).
+33. **Replacement baselines are shared.** Sidearm 1: `BestCarriedBackup` via
+    `PawnAnalysis.TryGetSidearmOneReplacement` in planner, demand and UI.
+    Sidearm 2: `CarriedSidearmTwoCoverage` (coverage-selected keeper). Hand:
+    `HandBaselineScore` / `HandBaselineWeapon`.
+34. **Drop targets exclude** persona weapons (`CompBladelinkWeapon`),
+    `destroyOnDrop` items, work tools, stacks and PUAH cargo
+    (`Eligibility.IsDroppableSidearm`). Cleanup keepers are current hand, logical
+    hand, Sidearm 1, Sidearm 2 and (only without active alignment) SS's
+    QuickSwitch pick.
+34a. **Never act on analysis older than the pawn's last Armory action.**
+    `ArmorySnapshot.StartedTick` vs `lastSwap`/`lastSidearm`
+    (`IsStaleForPawn`). The planner uses `PeekSnapshot` and requests a refresh
+    afterwards; do not gate it on `SnapshotUpdating`, which starves automation.
+34b. **SS memory/equip mutations require live ownership**: the item must be in
+    the pawn's own inventory (`holdingOwner`) and not PUAH cargo; unknown PUAH
+    state blocks inventory mutations.
 35. **SS's `isValidSidearm` ignores `RelativeWeight`.** It handles only
     `AbsoluteWeight` and `Selection`; `CanPickupSidearmType` has the relative
     mass check. Use `SimpleSidearmsAdapter.IsValidSidearmForPawn`, which adds the
@@ -2630,6 +2759,8 @@ polish, not new core behaviour.
 | 0.12.0 | Align Simple Sidearms' default ranged / preferred melee weapon with the Armory hand, remember the chosen hand through SS's API, restore remembered sidearms in hand after alignment, and stop treating stat-offset weapons as work tools |
 | 0.12.1 | Put blocked Sidearm 2 complements first with full blockers and label no-coverage weapons `No useful gap`; drop extra melee weapons on melee colonists and clean Simple Sidearms memories that point at non-weapon equippable items |
 | 0.12.2 | Exclude Pick Up And Haul cargo from loadout scoring and every drop path, and remember a carried sidearm again when Simple Sidearms has lost it |
+| 0.12.3 | Show the actual post-drop Simple Sidearms blocker instead of a false Sidearm 2 upgrade, and let extra-sidearm cleanup drop a redundant Sidearm 2 while preserving hand candidates |
+| 0.12.4 | Management safety pass: no actions from analysis older than the pawn's last action, live ownership/cargo guards on SS memory and restoration, manual pause for sidearms, fail-closed adapters, coverage-based Sidearm 2 selection, consistent replacement baselines and demand, accurate UI/log wording |
 
 ---
 

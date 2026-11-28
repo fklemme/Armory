@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.12.2** · RimWorld **1.6** · packageId **`kruecke.armory`**
+**Version 0.12.4** · RimWorld **1.6** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -29,7 +29,7 @@ Four tabs: **Colonists**, **Weapons**, **Upgrades**, **Log**.
 | Workspace | `C:\Users\mail\Projects\Rimworld Mods\Armory` |
 | Game install | `C:\Program Files (x86)\Steam\steamapps\common\RimWorld` |
 | Junction | `...\RimWorld\Mods\Armory` → workspace |
-| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2 |
+| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2, accurate drop-first blockers in 0.12.3, management safety and consistency pass in 0.12.4 |
 
 ---
 
@@ -279,9 +279,12 @@ not apply to hypothetical new copies.
 
 ### Log
 Session decision log for the planner: time, colonist, action, weapon, and the
-reason the action was taken. Actions are `Equip hand`, `Equip Sidearm 1`,
-`Equip Sidearm 2`, `Drop sidearm`, `Drop extra sidearm`, `Skip upgrade`,
-`Drop failed`, `Restore sidearm`, and `Align SS hand`. Newest first, clearable.
+reason the action was taken. Actions are `Equip hand weapon`, `Queue Sidearm 1`,
+`Queue Sidearm 2`, `Drop sidearm`, `Drop extra sidearm`, `Skip upgrade`,
+`Drop failed`, `Queue sidearm restore`, `Remember SS sidearm`, `Forget SS sidearm`
+and `Align SS hand`. Sidearm pickups are logged when the job is queued, not when
+it completes. Routine candidate and cooldown skips are not logged. Newest first,
+clearable.
 
 The same decisions, plus full snapshots on map load and on demand, are written
 to a persistent rolling log in `ArmoryLogs` next to the save data. **Log
@@ -432,9 +435,10 @@ after Simple Sidearms.
 SS keeps exactly one weapon in `equipment.Primary` — the **hand** — and extra
 weapons in the pawn's inventory — the **bag**. Its per-pawn primary mode
 (`Ranged`, `Melee`, `BySkill`) says which type SS keeps in hand; it is not a
-separate inventory category, and **sidearm limits apply only to the bag**. That
-is why a 2 kg Monosword can be a melee hand weapon but not a melee sidearm under
-SS's Basic preset.
+separate inventory category. SS's per-weapon sidearm limits are checked when a
+weapon is picked up as a sidearm, not when it is equipped as the hand; SS's total
+count/weight budgets can still include the hand. That is why a 2 kg Monosword can
+be a melee hand weapon but not a melee sidearm under SS's Basic preset.
 
 Armory therefore models three logical slots when Simple Sidearms is active and
 respected:
@@ -449,8 +453,11 @@ respected:
   mass, selection, pacifist-tool, biocoding and role rules applied.
 - **Sidearm 2** = an optional ranged complement. It is chosen by range-gap
   coverage, not raw DPS: Armory compares the Hand + Sidearm 1 profile across
-  Close/Short/Medium/Long bands and only adds a weapon that closes a real weak
-  band by the upgrade threshold. A sniper hand often pairs with a pistol or light
+  Close/Short/Medium/Long bands. A band is weak when it is below the loadout's own
+  strongest band; a candidate only earns credit for closing that existing gap, and
+  must improve its best weak band by the upgrade threshold. A carried Sidearm 2 is
+  chosen the same way, and is only replaced by a candidate with clearly better
+  coverage. A sniper hand often pairs with a pistol or light
   SMG; an assault rifle often needs no second sidearm. If SS has no free slot,
   the second sidearm stays empty and the reason is shown. The detail list puts
   gap-closing options first and marks ready weapons that add no coverage as
@@ -459,8 +466,11 @@ respected:
 Ranged and melee are never ranked against each other. Armory's own per-pawn
 best carried hand is the plan. SS's QuickSwitch choice remains a conservative
 baseline for hand upgrades, so a weapon SS would skip (manual use, dangerous when
-SS skips dangerous weapons, or EMP) does not inflate an upgrade; if the
-reflection call fails, Armory logs once and uses the current weapon.
+SS skips dangerous weapons, or EMP) does not inflate an upgrade. SS's pick is
+only used when it is a real, usable carried weapon (never PUAH cargo, a work
+tool or a weapon biocoded to someone else). If the reflection call fails, Armory
+logs once and uses the usable current and carried weapons. With hand alignment
+active, a different QuickSwitch pick is not protected and is treated as an extra.
 
 When **Respect Simple Sidearms** is on (default):
 
@@ -547,7 +557,16 @@ weapon. A 2 kg Monosword or Zeushammer is therefore not a valid melee sidearm
 while a 0.85 kg gladius is. Heavy rifles often fail the single-sidearm cap, so
 Sidearm 2 is often a pistol or light SMG. The Weapons tab shows the blocked
 status with Simple Sidearms' reason, and the colonist detail lists the candidate
-under Sidearm 1 or Sidearm 2 with that blocker.
+under Sidearm 1 or Sidearm 2 with that blocker. For a drop-first upgrade Armory
+also checks the rules that SS evaluates after its total-slot check. If the weapon
+would still be too heavy or otherwise invalid after freeing a slot, the detail
+row shows that real blocker instead of `Upgrade, replaces current`.
+
+When extra weapons exceed the loadout, cleanup keeps the equipped hand, the
+logical hand, Sidearm 1 and the coverage-selected Sidearm 2. SS's own QuickSwitch
+pick is also kept unless hand alignment is active (then SS already prefers the
+Armory hand). If every apparent extra is protected, cleanup waits and the status
+shows `Extra sidearms: keeper conflict` instead of forcing a replacement.
 
 Turning **Respect Simple Sidearms** off hands the hand type back to Armory's own
 automatic assignment; Armory may then disagree with SS's primary mode while
@@ -563,10 +582,14 @@ second ranged sidearm if it closes another range gap.
 
 Pick Up And Haul is optional and detected by packageId. It stores hauling cargo
 in the pawn's inventory and tracks it in `CompHauledToInventory`. Armory reads
-that set through reflection and excludes it from carried-weapon scoring, sidearm
-counts, SS memory repair, and every drop path. Hauling cargo is therefore never
-treated as a planned sidearm and is never dropped by Armory. The pawn still gets
-normal hand and sidearm planning from its equipped weapon and actual sidearms.
+that set through reflection and excludes it from carried-weapon scoring, Simple
+Sidearms' carried-primary baseline, sidearm counts, SS memory changes, hand
+restoration and every drop path. If Pick Up And Haul is loaded but its cargo state
+cannot be read, Armory blocks sidearm inventory changes for that pawn instead of
+guessing. Modded stackable weapons that PUAH merges into a new stack are not
+recognised as cargo; Armory never auto-drops stacked weapons, so this cannot drop
+cargo. The pawn still gets normal hand and sidearm planning from its equipped
+weapon and actual sidearms.
 
 ---
 
@@ -748,11 +771,14 @@ Full procedure, switches, pitfalls and cleanup:
   Persona and unique weapons compare by instance. Duplicates, unusable sidearms,
   and weapons beyond the plan are dropped automatically with Simple Sidearms'
   intentional-drop API. One usable fallback is kept until a replacement is ready.
-- **Drop-first upgrades have a brief gap.** At SS's slot cap Armory drops the old
-  sidearm before queueing the new one, and restores the old weapon if SS still
-  rejects the replacement. The dropped weapon is on the ground in the meantime.
-  Armory pre-checks SS's mass/selection/pacifist rules first and suppresses
-  retries for the same pawn+weapon for about 17 minutes after a refusal.
+- **Sidearm replacements have a brief gap.** Armory drops the old sidearm before
+  queueing the new one, also when a slot is already free. Before dropping it checks
+  reachability, reservations, duplicates and SS's per-weapon rules, and only treats
+  an SS *slot-count* blocker as solvable by the drop; free-space and total-mass
+  blockers are not attempted. If SS still refuses or the job cannot be queued, the
+  old weapon is queued for pickup again; a pickup that fails later is not tracked.
+  Retries for the same pawn+weapon are suppressed for about 17 minutes after a
+  failure, and the detail row shows `Recent upgrade failed`.
 - **Simple Sidearms can still re-retrieve a dropped weapon after a downing.**
   Armory does not edit SS's remembered list directly. It drops an unwanted
   retrieval on a later pass and restores the planned sidearm. Disabling SS's

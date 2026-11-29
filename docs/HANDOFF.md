@@ -1,6 +1,6 @@
 # Handoff / project state
 
-**Snapshot:** Armory **0.14.0**, RimWorld **1.6.4871**.
+**Snapshot:** Armory **0.15.0**, RimWorld **1.6.4871**.
 Build is clean (0 warnings, 0 errors). The only test hook is the marker-armed
 driver in `Source/Armory/Testing` (inert in normal play).
 Git repository on `main`; 0.2.3 through 0.12.4 are committed (0.12.3 and 0.12.4
@@ -64,17 +64,27 @@ Milestones 0-6 are implemented:
   job-length claims; settings `equipDrafted` and `alignSimpleSidearms` removed;
   scenario presets and STUCK/MANUAL_PAUSE/PENDING_PICKUPS checks. Details in
   [`docs/SIDEARMS.md`](SIDEARMS.md).
+- **0.15.0 - quality round, phase 2 (GUI)**: the window grows with the screen
+  (70% x 72%, floor 1280x720, cap 2200x1000). `MainTabWindow_Armory` is split into
+  partial files per tab; `UI/ArmoryStyle.cs` holds one palette with fixed meanings
+  (green ok, blue planned action, amber waiting/blocked, red cannot, grey
+  unavailable), pixel-snapped one-pixel rules, section bars, cards and banners.
+  Colonists tab: one line per colonist (short labels, status dot); the detail
+  shows a plan banner (next step or why not), notes only when something needs
+  attention, three clickable slot cards and the candidate table of the selected
+  slot ("Cannot equip" collapsed). Weapons tab: accuracy columns only on wide
+  tables (otherwise in the DPSA tooltip); repeated reasons in "Colonists by
+  score" collapse to "same as above".
 
 **Next:** the quality round. Features are considered complete; each phase ends
 with a minor version: 1) done in 0.14.0 (correctness and the structured
-"why not" plan shared by planner, log and UI); 2) GUI redesign
-(less redundancy, real section headers, key info first; must work at 1080p/1.0
-and 1440p ultrawide/1.25) (0.15.0); 3) docs/code cleanup, including splitting
+"why not" plan shared by planner, log and UI); 2) done in 0.15.0 (GUI
+redesign, checked at 1080p/1.0 and 3440x1440/1.25); 3) docs/code cleanup, including splitting
 this file into a short handoff plus a changelog (0.16.0). No backward
 compatibility is needed before 1.0. Localization is deferred. Older open items:
 container scanning, auto-haul, raid arming, Workshop screenshots/updates. The
 Workshop item was created with 0.9.2 and updated to 0.10.8; its page is being
-made public. 0.12.4 through 0.14.0 are not uploaded yet. Upload once the private test is good
+made public. 0.12.4 through 0.15.0 are not uploaded yet. Upload once the private test is good
 enough.
 0.10.0 added the typed hand model, passion-based role assignment and automatic
 hand-type alignment; 0.10.1 polished the UI and list limits; 0.10.2 hardened
@@ -2807,7 +2817,8 @@ polish, not new core behaviour.
 | `Source/Armory/ArmorySnapshotBuilder.cs` | Ranking, pod lookup, weapon filter, demand |
 | `Source/Armory/Scoring/*` | Range profile, roles, power, fit, blockers, weapon catalog/probes |
 | `Source/Armory/DemandCrafting.cs` | Queues a Demand weapon bill at the chosen built bench |
-| `Source/Armory/UI/MainTabWindow_Armory.cs` | All tabs and layout |
+| `Source/Armory/UI/MainTabWindow_Armory*.cs` | Window shell plus one partial file per tab |
+| `Source/Armory/UI/ArmoryStyle.cs` | Shared palette, rules, section bars, cards |
 | `Source/Armory/ArmorySettings.cs` | Settings + migration + scroll UI |
 | `Source/Armory/ArmoryGameComponent.cs` | Session log, planner reset, role overrides |
 | `Source/Armory/Compatibility/SimpleSidearmsAdapter.cs` | Reflection-only SS state/rules; M3 core |

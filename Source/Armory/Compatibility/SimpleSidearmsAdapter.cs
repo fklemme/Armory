@@ -627,6 +627,81 @@ namespace Armory.Compatibility
             }
         }
 
+        /// <summary>Read-only labels of a pawn's SS memory, for diagnostics.</summary>
+        public sealed class MemoryInfo
+        {
+            public readonly List<string> Remembered = new List<string>();
+            public string Forced;
+            public string ForcedDrafted;
+            public string DefaultRanged;
+            public string PreferredMelee;
+            public bool ForcedUnarmed;
+            public bool PreferredUnarmed;
+            public string PrimaryMode;
+        }
+
+        /// <summary>
+        /// Labels of everything SS remembers for this pawn. Null when SS is missing or
+        /// the memory cannot be read. Never mutates SS state.
+        /// </summary>
+        public static MemoryInfo GetMemoryInfo(Pawn pawn)
+        {
+            if (!Active || pawn == null)
+            {
+                return null;
+            }
+            object comp = GetMemoryComp(pawn);
+            if (comp == null || rememberedWeaponsField == null || pairThingField == null)
+            {
+                return null;
+            }
+            try
+            {
+                MemoryInfo info = new MemoryInfo();
+                IEnumerable memories = rememberedWeaponsField.GetValue(comp) as IEnumerable;
+                if (memories != null)
+                {
+                    for (IEnumerator enumerator = memories.GetEnumerator(); enumerator.MoveNext();)
+                    {
+                        string label = DescribePair(enumerator.Current);
+                        if (label != null)
+                        {
+                            info.Remembered.Add(label);
+                        }
+                    }
+                }
+                info.Forced = DescribePair(ReadPair(forcedWeaponProperty, comp));
+                info.ForcedDrafted = DescribePair(ReadPair(forcedWeaponDraftedProperty, comp));
+                info.DefaultRanged = DescribePair(ReadPair(defaultRangedProperty, comp));
+                info.PreferredMelee = DescribePair(ReadPair(preferredMeleeProperty, comp));
+                info.ForcedUnarmed = ReadBool(forcedUnarmedProperty, comp);
+                info.PreferredUnarmed = ReadBool(preferredUnarmedProperty, comp);
+                object mode = primaryModeField == null ? null : primaryModeField.GetValue(comp);
+                info.PrimaryMode = mode == null ? null : mode.ToString();
+                return info;
+            }
+            catch (Exception exception)
+            {
+                Disable("reading SS memory for diagnostics failed", exception);
+                return null;
+            }
+        }
+
+        private static string DescribePair(object pair)
+        {
+            if (pair == null || pairThingField == null)
+            {
+                return null;
+            }
+            ThingDef def = pairThingField.GetValue(pair) as ThingDef;
+            if (def == null)
+            {
+                return null;
+            }
+            ThingDef stuff = pairStuffField == null ? null : pairStuffField.GetValue(pair) as ThingDef;
+            return PairLabel(def, stuff);
+        }
+
         /// <summary>Number of remembered SS entries for this def + material pair.</summary>
         public static int CountRemembered(Pawn pawn, ThingDef def, ThingDef stuff)
         {

@@ -522,7 +522,7 @@ display; remembered-but-absent weapons are not candidates.
 ## Automated live-save testing
 
 Reusable procedure and scripts: [`docs/TESTING.md`](TESTING.md),
-`tools/Setup-LiveTest.ps1`, `tools/LiveTestScaffold.cs.txt`. Findings from
+`tools/Test-Armory.ps1` (earlier: a copy-in scaffold). Findings from
 loading a real 12-colonist save with the user's 73-mod list in an isolated
 `-savedatafolder`:
 

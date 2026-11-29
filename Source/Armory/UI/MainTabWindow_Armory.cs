@@ -284,6 +284,45 @@ namespace Armory
             Find.MainTabsRoot.EscapeCurrentTab(false);
         }
 
+        /// <summary>
+        /// Test/diagnostic hook: switch to a view by name (Colonists, Weapons, Upgrades,
+        /// Log) and select a colonist by short name in the given snapshot. Returns false
+        /// when the view name is unknown; an unknown colonist keeps the selection.
+        /// </summary>
+        public bool ShowForCapture(string viewName, string pawnName, ArmorySnapshot snapshot)
+        {
+            ArmoryView parsed;
+            if (string.IsNullOrEmpty(viewName) ||
+                !System.Enum.TryParse(viewName, true, out parsed))
+            {
+                return false;
+            }
+            view = parsed;
+            pawnListScroll = Vector2.zero;
+            pawnDetailScroll = Vector2.zero;
+            selectedCandidate = -1;
+            if (!string.IsNullOrEmpty(pawnName) && snapshot != null)
+            {
+                for (int i = 0; i < snapshot.Pawns.Count; i++)
+                {
+                    Pawn pawn = snapshot.Pawns[i].Pawn;
+                    if (pawn != null && string.Equals(pawn.LabelShort, pawnName,
+                            System.StringComparison.OrdinalIgnoreCase))
+                    {
+                        selectedPawn = i;
+                        break;
+                    }
+                }
+                // Scroll the list so the selected row is visible.
+                bool showSidearms = SimpleSidearmsAdapter.Active;
+                for (int i = 0; i < selectedPawn && i < snapshot.Pawns.Count; i++)
+                {
+                    pawnListScroll.y += PawnRowHeight(snapshot.Pawns[i], showSidearms);
+                }
+            }
+            return true;
+        }
+
         private void DrawPawns(Rect area, ArmorySnapshot snapshot)
         {
             if (snapshot.Pawns.Count == 0)

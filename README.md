@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.12.5** · RimWorld **1.6** · packageId **`kruecke.armory`**
+**Version 0.13.0** · RimWorld **1.6** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -29,7 +29,7 @@ Four tabs: **Colonists**, **Weapons**, **Upgrades**, **Log**.
 | Workspace | `C:\Users\mail\Projects\Rimworld Mods\Armory` |
 | Game install | `C:\Program Files (x86)\Steam\steamapps\common\RimWorld` |
 | Junction | `...\RimWorld\Mods\Armory` → workspace |
-| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2, accurate drop-first blockers in 0.12.3, management safety and consistency pass in 0.12.4, phantom SS sidearm memory cleanup in 0.12.5 |
+| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2, accurate drop-first blockers in 0.12.3, management safety and consistency pass in 0.12.4, phantom SS sidearm memory cleanup in 0.12.5, scripted save test driver in 0.13.0 |
 
 ---
 
@@ -678,8 +678,7 @@ Armory/
   docs/WORKSHOP.md                 Steam Workshop copy + release checklist
   docs/screenshots/                Workshop gallery images
   tools/Quicktest-Armory.ps1       isolated quicktest harness
-  tools/Setup-LiveTest.ps1         copies a real save into an isolated folder
-  tools/LiveTestScaffold.cs.txt    temporary auto-load/screenshot scaffold
+  tools/Test-Armory.ps1            scripted test on an isolated copy of a real save
   tools/Generate-ArmoryIcon.ps1    regenerates the tab glyph and ModIcon
   tools/Generate-ArmoryBanner.ps1  regenerates About/Preview.png from the ModIcon
   tools/Publish-Armory.ps1         stages a clean Workshop copy and swaps the dev junction
@@ -745,13 +744,13 @@ Manual equivalent:
 
 ### Live save
 
-`tools/Setup-LiveTest.ps1` copies one real save and the whole `Config` folder into
-an isolated save-data folder, then optionally builds and launches it with the
-full mod list. A temporary copy-in scaffold
-(`tools/LiveTestScaffold.cs.txt`) auto-loads the save, dumps the Armory snapshot,
-opens the Upgrades tab, and captures `armory-live.png` using Unity's
-`ScreenCapture` — no keystrokes, focus changes, or desktop capture. The real save
-and config are never modified.
+`tools/Test-Armory.ps1` copies one real save and the whole `Config` folder into
+an isolated save-data folder and launches it with the full mod list. Armory's
+built-in test driver (`Source/Armory/Testing`, inert without the
+`armory-test.txt` marker) loads the save, dumps every colonist's weapon state,
+runs the game for a number of ticks, lists Armory's decisions, runs invariant
+checks and can capture screenshots of any Armory view. The report ends with
+`ARMORY TEST DONE result=PASS|FAIL`. The real save and config are never modified.
 
 Full procedure, switches, pitfalls and cleanup:
 [`docs/TESTING.md`](docs/TESTING.md).

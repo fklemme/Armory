@@ -1,7 +1,8 @@
 # Handoff / project state
 
-**Snapshot:** Armory **0.12.5**, RimWorld **1.6.4871**.
-Build is clean (0 warnings, 0 errors). No test hooks remain in source.
+**Snapshot:** Armory **0.13.0**, RimWorld **1.6.4871**.
+Build is clean (0 warnings, 0 errors). The only test hook is the marker-armed
+driver in `Source/Armory/Testing` (inert in normal play).
 Git repository on `main`; 0.2.3 through 0.12.4 are committed (0.12.3 and 0.12.4
 in one commit); `v0.6.7-stable`
 tags the last pre-Demand-rework build.
@@ -48,11 +49,24 @@ Milestones 0-6 are implemented:
 - **0.12.3 patch**: Sidearm 2 rows show the real post-drop SS blocker instead of
   a false upgrade promise, and redundant Sidearm 2 cleanup no longer causes a
   drop/restore loop.
+- **0.13.0 - quality round, phase 0 (test tooling)**: the throwaway live-test
+  scaffold is replaced by a permanent, marker-armed driver
+  (`Source/Armory/Testing`) and `tools/Test-Armory.ps1`: load a save copy, dump
+  colonist state, run N ticks, list decisions, invariant checks
+  (PHANTOM/LOOP/ERROR/...), screenshots of any view at any resolution. Dev-mode
+  debug action **Dump colonist state** uses the same dump. See
+  [`docs/TESTING.md`](TESTING.md).
 
-**Next:** polish and release prep. Remaining work is container scanning,
-auto-haul, raid arming, localization, and Workshop screenshots/updates. The
+**Next:** the quality round. Features are considered complete; each phase ends
+with a minor version: 1) correctness/robustness audit and one structured
+"why not" reason model shared by planner, log and UI (0.14.0); 2) GUI redesign
+(less redundancy, real section headers, key info first; must work at 1080p/1.0
+and 1440p ultrawide/1.25) (0.15.0); 3) docs/code cleanup, including splitting
+this file into a short handoff plus a changelog (0.16.0). No backward
+compatibility is needed before 1.0. Localization is deferred. Older open items:
+container scanning, auto-haul, raid arming, Workshop screenshots/updates. The
 Workshop item was created with 0.9.2 and updated to 0.10.8; its page is being
-made public. 0.12.4 and 0.12.5 are not uploaded yet. Upload once the private test is good
+made public. 0.12.4 through 0.13.0 are not uploaded yet. Upload once the private test is good
 enough.
 0.10.0 added the typed hand model, passion-based role assignment and automatic
 hand-type alignment; 0.10.1 polished the UI and list limits; 0.10.2 hardened
@@ -2777,8 +2791,7 @@ polish, not new core behaviour.
 | `docs/TESTING.md` | Quick harness + live-save procedure, pitfalls, cleanup |
 | `docs/WORKSHOP.md` | Clean release contents, upload checklist and Workshop page copy |
 | `docs/screenshots/` | Current Workshop gallery images and upload order |
-| `tools/Setup-LiveTest.ps1` | Copies a real save/config into an isolated folder |
-| `tools/LiveTestScaffold.cs.txt` | Temporary load/screenshot scaffold template |
+| `tools/Test-Armory.ps1` | Scripted test on an isolated save copy: dumps, decisions, checks, screenshots |
 | `tools/Generate-ArmoryIcon.ps1` | Regenerates the 64px tab glyph and transparent ModIcon |
 | `tools/Generate-ArmoryBanner.ps1` | Regenerates `About/Preview.png` from the ModIcon |
 | `tools/Publish-Armory.ps1` | Stages a clean Workshop copy and swaps/restores the dev junction |

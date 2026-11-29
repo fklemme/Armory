@@ -31,126 +31,114 @@ Armory settings for the isolated game live in
 
 ---
 
-## Live save
+## Live save (scripted test driver)
+
+Armory ships a test driver in `Source/Armory/Testing/`. It is compiled into the
+normal DLL but does nothing unless the active save-data folder contains
+`armory-test.txt`, which only `tools/Test-Armory.ps1` creates (in an isolated
+folder). No copy-in scaffold, nothing to delete before committing.
 
 ### Prerequisites
 
-- RimWorld closed (the DLL is locked while it is running).
-- The save must exist in the real save folder:
-  `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Saves`.
-- Time: loading 70+ mods and a ~19 MB save takes a minute or two.
-- No extra tools are required. The game captures its own frame with Unity's
-  `ScreenCapture`, which works even when the window is behind other apps.
-
-### One-time/temporary scaffold
-
-The live test needs a short-lived `[StaticConstructorOnStartup]` driver that
-loads the save and captures the tab. The template is committed at:
-
-```
-tools\LiveTestScaffold.cs.txt
-```
-
-Copy it into the compiled source tree only while testing:
-
-```powershell
-Copy-Item .\tools\LiveTestScaffold.cs.txt .\Source\Armory\LiveTestScaffold.cs
-```
-
-It arms itself only when `armory-live.txt` exists in the active save-data folder,
-so the same DLL is inert in the user's real profile. The marker text is the save
-name (without `.rws`).
-
-**Always delete it and rebuild before committing.** No test scaffold should stay
-in `Source/`.
+- RimWorld closed (the DLL is locked while it runs; the script refuses to start
+  otherwise and never kills the game).
+- Loading 70+ mods and a ~20 MB save takes one to two minutes.
 
 ### Run
 
 ```powershell
-# Copy config + save, configure the isolated folder, build, launch, wait, report
-.\tools\Setup-LiveTest.ps1 -SaveName "Armory Testing" -Build -Launch -Wait
+# Newest save, 6000 ticks with the player's own Armory settings
+.\tools\Test-Armory.ps1 -Ticks 6000 -Build
+
+# Specific save, periodic dumps, a setting override
+.\tools\Test-Armory.ps1 -SaveName "Autosave-2" -Ticks 20000 -DumpEvery 5000 -Set "swapCooldownTicks=600"
+
+# No ticks, only screenshots at Workshop resolution
+.\tools\Test-Armory.ps1 -Capture "Colonists:Triss","Weapons","Upgrades","Log" -Width 1920 -Height 1080 -UiScale 1
 ```
-
-Or step by step:
-
-```powershell
-# 1. Prepare the isolated folder (copy Config + save, marker, DevMode, windowed,
-#    Armory debug logging on and automation off)
-.\tools\Setup-LiveTest.ps1 -SaveName "Armory Testing"
-
-# 2. Add the scaffold and build
-Copy-Item .\tools\LiveTestScaffold.cs.txt .\Source\Armory\LiveTestScaffold.cs
-dotnet build .\Source\Armory\Armory.csproj
-
-# 3. Launch
-.\tools\Setup-LiveTest.ps1 -SaveName "Armory Testing" -Launch -Wait
-```
-
-Useful switches:
 
 | Switch | Effect |
 |---|---|
-| `-Build` | Runs `dotnet build` before launching |
-| `-Launch` | Starts the isolated game with `-quicktest -savedatafolder=...` |
-| `-Wait` | Polls `Player.log` and prints Armory lines and the screenshot path |
-| `-Force` | Stops an existing RimWorld process (only with explicit permission) |
-| `-Width` / `-Height` | Isolated window size (default 1600×900) |
-| `-TimeoutSeconds` | Wait limit for `-Wait` (default 300) |
+| `-SaveName` | Save to copy (default: newest in the real save folder) |
+| `-Ticks` | Game ticks to run after the start dump (0 = load, dump, capture only) |
+| `-DumpEvery` | Extra state dump every N ticks |
+| `-Speed` | `Normal` .. `Ultrafast` (default) |
+| `-Set name=value` | Override any public `ArmorySettings` field (repeatable) |
+| `-Capture View[:Colonist]` | Screenshot an Armory view; views: Colonists, Weapons, Upgrades, Log |
+| `-Width` / `-Height` / `-UiScale` | Window and UI scale (default 1600x900 @ 1.0) |
+| `-Build` | `dotnet build -c Release` first |
+| `-NoWait` / `-KeepOpen` | Do not wait for the report / leave the game running afterwards |
 
-### What the scaffold does
+The player's real Config and saves are copied to `%TEMP%\armory-test\` and never
+modified. Armory automation is switched off in the copied settings so the start
+dump shows the save as it was; the driver then restores the player's
+`autoEquipEnabled` / `manageSidearms` values (or `-Set` values).
 
-1. Waits for `-quicktest` to enter the play scene and generate a throwaway map.
-2. Queues `SavedGameLoaderNow.LoadGameFromSaveFileNow(markerText)` **from the
-   play scene**, once the quicktest map exists.
-3. Waits for the load long event to finish (`LongEventHandler.AnyEventNowOrWaiting`
-   becomes false) and logs the colony size.
-4. Opens the Armory tab with `Find.MainTabsRoot.SetCurrentTab`, reflects the
-   private `view` field to `Upgrades`, and calls `ArmoryMapComponent.LogSnapshot`.
-5. Closes `Dialog_Debug` windows, captures `armory-live.png`, waits a second, and
-   calls `Application.Quit()`.
+### What the driver does
 
-### Results
+1. Waits for the `-quicktest` map, then loads the save from the play scene
+   (loading from the entry scene leaves the world grid half-initialised).
+2. Dumps every colonist's state (`=== state start ===`).
+3. Applies the setting overrides and runs `-Ticks` ticks, unpausing if a letter
+   or event pauses the game.
+4. Dumps the end state, lists every Armory decision made during the run and runs
+   the invariant checks.
+5. Opens each requested view, selects the colonist, waits for lazy content, and
+   captures `armory-<view>-<colonist>.png` with Unity's `ScreenCapture`.
+6. Writes `ARMORY TEST DONE result=PASS|FAIL fails=N warns=M` and quits.
 
-- Log: `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Player.log`
-- Screenshot: `%TEMP%\opencode\armory-live\armory-live.png`
-- Isolated save/config: `%TEMP%\opencode\armory-live\`
+### Report
 
-Search the log for `[Armory] live test` to see the sequence, and for
-`[Armory] map load` / `demand` for the snapshot itself.
+`%TEMP%\armory-test\armory-test-report.txt` (also echoed as `[Armory] test:` lines
+in `Player.log`). Per colonist:
 
-### Cleanup
-
-```powershell
-Remove-Item .\Source\Armory\LiveTestScaffold.cs
-dotnet build .\Source\Armory\Armory.csproj
+```
+pawn Banks | role ranged Assault | managed | job Mine | drafted no
+  hand   current The Disciplined Burngun {unique hellcat rifle} #978661 | logical ... | best Carbine (excellent) #261343
+  side1  Steel gladius (excellent 99%) #1189967
+  side2  -
+  holds  [equipped] The Disciplined Burngun {unique hellcat rifle} #978661; Steel gladius (excellent 99%) #1189967
+  ss     mode BySkill | remembered Steel gladius, Unique hellcat rifle | missing - | default Unique hellcat rifle | preferred - | forced -
 ```
 
-Keep `%TEMP%\opencode\armory-live` if you want to rerun the same save; the setup
-script recreates it from the real profile on the next run.
+`{...}` is the weapon type of a named unique weapon, which is what SS memory
+lists. `#n` is the thing id. `holds` marks `[cargo]` (Pick Up And Haul) and
+`[carrying]`.
+
+Checks (`ArmoryInvariants`), state checks only after a run with ticks:
+
+| Code | Level | Meaning |
+|---|---|---|
+| `ERROR` | FAIL | An error/exception mentioning Armory was logged |
+| `PHANTOM` | FAIL | SS remembers a weapon the pawn does not hold |
+| `LOOP` | FAIL | Same pawn + weapon acquired and dropped/forgotten at least twice each |
+| `DUPLICATE` | WARN | Two held weapons with the same def + material |
+| `TOO_MANY` | WARN | More than hand + 2 sidearms held |
+| `UNREMEMBERED` | WARN | A held weapon is missing from SS memory |
+| `HAND` | WARN | Equipped weapon differs from the logical hand (no sidearm drawn) |
+| `BUSY` | WARN | A pawn made more than one decision per in-game hour |
+
+With `-Set autoEquipEnabled=False` the state checks describe the save itself,
+which is useful to confirm that a problem exists before testing a fix.
+
+### In the player's own game
+
+Dev mode → Debug actions → **Armory → Dump colonist state** writes the same dump
+plus state checks to `Player.log` and the persistent `ArmoryLogs` session file.
 
 ### Testing without Simple Sidearms or with a different load order
 
-`Setup-LiveTest.ps1` wipes the isolated root and copies the real config, so
-prepare **without** `-Launch`, edit the isolated `Config\ModsConfig.xml`, then
-launch the game manually:
+The isolated folder is rebuilt on every run, so edit it between runs:
+run once with `-KeepOpen`, close the game, edit
+`%TEMP%\armory-test\Config\ModsConfig.xml` (remove
+`<li>petetimessix.simplesidearms</li>`, or move `<li>kruecke.armory</li>` before
+it), and launch manually:
 
 ```powershell
-.\tools\Setup-LiveTest.ps1 -SaveName "Armory Testing"
-
-# remove this <li> to test a save with SS disabled:
-#   <li>petetimessix.simplesidearms</li>
-#
-# or move this <li> before the SS entry to test Armory loading first:
-#   <li>kruecke.armory</li>
-
-& "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorldWin64.exe" `
-  -quicktest -savedatafolder="$env:TEMP\opencode\armory-live"
+& "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorldWin64.exe" -quicktest -savedatafolder="$env:TEMP\armory-test"
 ```
 
-Wait for the scaffold to finish and quit, then check the log for
-`[Armory] Simple Sidearms integration: active` / `inactive` and the save-loaded
-line. Do not run `Setup-LiveTest.ps1 -Launch` after editing the config: it will
-overwrite your changes.
+The marker is still in place, so the driver runs again with the same settings.
 
 ### Testing performance, incremental builds and lazy demand (0.12.0)
 
@@ -316,9 +304,7 @@ hand preference** on.
 
 ### Testing the hand type and auto-align (0.10.0)
 
-The setup script leaves automatic equipping **off** in the isolated config. For
-an auto-align test, prepare without `-Launch`, then set `autoEquipEnabled` to
-`True` in `%TEMP%\opencode\armory-live\Config\Mod_Armory_ArmoryMod.xml`.
+Run with `-Set autoEquipEnabled=True` (the player's own value is used otherwise).
 
 With Simple Sidearms removed from `ModsConfig.xml`:
 

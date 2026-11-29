@@ -162,15 +162,6 @@ namespace Armory
             {
                 ResolveBestCarriedBackup(analysis, context);
             }
-
-            // Simple Sidearms has an explicit hand role. Use SS's own QuickSwitch choice
-            // among carried weapons as the hand baseline; do not assume the best carried
-            // weapon by Armory's score, because SS may skip it (manual use, dangerous,
-            // EMP, role) and Armory would then block a valid upgrade.
-            if (analysis.HandTypeFromSimpleSidearms && analysis.SidearmState != null)
-            {
-                ResolveBestCarriedHand(analysis, context, powerCache);
-            }
             analysis.RangedHand = RangedHandFor(analysis, context);
             analysis.LogicalHand = LogicalHandFor(analysis, context);
             if (analysis.LogicalHand != null)
@@ -205,7 +196,7 @@ namespace Armory
                     continue;
                 }
 
-                string reason;
+                Reason reason;
                 bool hard;
                 bool eligible;
                 if (analysis.Available)
@@ -216,7 +207,7 @@ namespace Armory
                 {
                     // Still rank preferences for reference, but nothing can be equipped
                     // while the pawn is in a pod or otherwise off the map.
-                    reason = analysis.UnavailableReason;
+                    reason = new Reason(ReasonCode.PawnUnavailable, analysis.UnavailableReason);
                     hard = false;
                     eligible = false;
                 }
@@ -243,21 +234,6 @@ namespace Armory
             analysis.Ranked.Sort((a, b) => b.Score.CompareTo(a.Score));
             analysis.Incompatible.Sort((a, b) => b.Score.CompareTo(a.Score));
             BuildSidearmCandidates(analysis, context, weapons, powerCache);
-
-            if (analysis.Available)
-            {
-                bool hard;
-                analysis.AutomationNote = ArmoryPlanner.GetAutomationNote(
-                    pawn, map, ArmoryMod.Settings, Find.TickManager.TicksGame, out hard);
-                if (analysis.CombatSidearmDraw && !string.IsNullOrEmpty(analysis.AutomationNote) &&
-                    analysis.AutomationNote.StartsWith("manual"))
-                {
-                    analysis.AutomationNote = null;
-                    hard = false;
-                }
-                analysis.AutomationBlocked = hard;
-            }
-
             return analysis;
         }
 
@@ -377,43 +353,6 @@ namespace Armory
             analysis.RoleSource = source;
         }
 
-        private static void ResolveBestCarriedHand(PawnAnalysis analysis, PawnFitContext context,
-            Dictionary<int, float> powerCache)
-        {
-            bool ranged = analysis.RoleIsRanged.Value;
-            ThingWithComps ssChoice = SimpleSidearmsAdapter.GetPreferredCarriedPrimary(analysis.Pawn, ranged);
-            if (ssChoice != null && analysis.CarriedWeapons.Contains(ssChoice))
-            {
-                // SS searches raw inventory, including PUAH cargo and items Armory
-                // excludes. Only a member of the filtered carried set is a baseline.
-                if (ssChoice != analysis.Current)
-                {
-                    ConsiderCarried(analysis, context, ssChoice);
-                }
-                return;
-            }
-
-            if (SimpleSidearmsAdapter.PreferredPrimaryCheckFailed)
-            {
-                // Reflection failed; fall back to the best weapon already in the pawn's
-                // possession so the plan does not stall, but keep the once-only warning.
-                ConsiderCarried(analysis, context, analysis.Current);
-                for (int i = 0; i < analysis.Sidearms.Count; i++)
-                {
-                    ConsiderCarried(analysis, context, analysis.Sidearms[i]);
-                }
-                return;
-            }
-
-            // SS would not switch to any carried weapon. The equipped role-type weapon is
-            // still the baseline; a carried weapon SS skips (manual use, dangerous, EMP)
-            // must not block an upgrade.
-            if (analysis.Current != null && analysis.IsHandType(analysis.Current.def))
-            {
-                ConsiderCarried(analysis, context, analysis.Current);
-            }
-        }
-
         private static void ResolveBestCarriedBackup(PawnAnalysis analysis,
             PawnFitContext context)
         {
@@ -425,7 +364,7 @@ namespace Armory
                 {
                     continue;
                 }
-                string reason;
+                Reason reason;
                 bool hard;
                 if (!Eligibility.CanUseCarriedWeapon(analysis.Pawn, weapon, out reason, out hard))
                 {
@@ -459,7 +398,7 @@ namespace Armory
                 {
                     continue;
                 }
-                string reason;
+                Reason reason;
                 bool hard;
                 if (!Eligibility.CanUseCarriedWeapon(analysis.Pawn, weapon, out reason, out hard))
                 {
@@ -561,7 +500,6 @@ namespace Armory
         private static void ResolveDrawnSidearm(PawnAnalysis analysis)
         {
             analysis.DrawnSidearm = false;
-            analysis.CombatSidearmDraw = false;
             analysis.DrawnSidearmName = null;
             if (analysis.Current == null || analysis.Current.def == null ||
                 analysis.LogicalHand == null || analysis.LogicalHand == analysis.Current ||
@@ -583,9 +521,6 @@ namespace Armory
             }
 
             analysis.DrawnSidearm = true;
-            // Drafting alone does not prove SS caused the weapon change. Keep manual
-            // protection unless a future adapter can positively identify an SS draw.
-            analysis.CombatSidearmDraw = false;
             analysis.DrawnSidearmName = analysis.Current.LabelCap;
         }
 
@@ -607,7 +542,7 @@ namespace Armory
                     continue;
                 }
 
-                string reason;
+                Reason reason;
                 bool hard;
                 if (analysis.Available)
                 {
@@ -615,7 +550,7 @@ namespace Armory
                 }
                 else
                 {
-                    reason = analysis.UnavailableReason;
+                    reason = new Reason(ReasonCode.PawnUnavailable, analysis.UnavailableReason);
                     hard = false;
                 }
                 if (hard)
@@ -631,7 +566,7 @@ namespace Armory
                     Slot = WeaponSlot.Sidearm1,
                     Score = score,
                     SlotScore = score,
-                    Blocker = alreadyCarried ? Eligibility.AlreadyCarried : reason,
+                    Blocker = alreadyCarried ? Reason.AlreadyCarried : reason,
                     AlreadyCarried = alreadyCarried
                 };
                 if (!alreadyCarried && !candidate.Ready)
@@ -661,12 +596,12 @@ namespace Armory
                 return;
             }
 
-            string worldReason;
-            string ruleReason;
+            Reason worldReason;
+            Reason ruleReason;
             bool ruleHard;
-            string useReason;
-            string typeReason;
-            bool world = Eligibility.CheckSidearmWorld(
+            Reason useReason;
+            Reason typeReason;
+            bool world = Eligibility.CheckWorld(
                 analysis.Pawn, weapon, false, out worldReason);
             bool rules = Eligibility.CheckSidearmRules(
                 analysis.Pawn, weapon, out ruleReason, out ruleHard);
@@ -684,13 +619,8 @@ namespace Armory
                 return;
             }
 
-            string blocker = !world
-                ? worldReason
-                : !use
-                    ? SimpleSidearmsAdapter.ExplainPickupFailure(
-                        analysis.Pawn, weapon, useReason)
-                    : !validType ? typeReason : ruleReason;
-            if (!string.IsNullOrEmpty(blocker))
+            Reason blocker = !world ? worldReason : !use ? useReason : !validType ? typeReason : ruleReason;
+            if (blocker != null)
             {
                 candidate.Blocker = blocker;
             }
@@ -751,7 +681,7 @@ namespace Armory
                     continue;
                 }
 
-                string reason;
+                Reason reason;
                 bool hard;
                 if (analysis.Available)
                 {
@@ -759,7 +689,7 @@ namespace Armory
                 }
                 else
                 {
-                    reason = analysis.UnavailableReason;
+                    reason = new Reason(ReasonCode.PawnUnavailable, analysis.UnavailableReason);
                     hard = false;
                 }
                 if (hard)
@@ -854,7 +784,7 @@ namespace Armory
                     analysis.CarriedWeapons.Add(weapon);
                 }
                 float score = analysis.CachedScore(context, weapon);
-                string unusableReason;
+                Reason unusableReason;
                 bool unusableHard;
                 bool usable = Eligibility.CanUseCarriedWeapon(pawn, weapon,
                     out unusableReason, out unusableHard);
@@ -885,25 +815,9 @@ namespace Armory
             {
                 return false;
             }
-            string reason;
+            Reason reason;
             bool hard;
             return Eligibility.CanUseCarriedWeapon(pawn, weapon, out reason, out hard);
-        }
-
-        private static void ConsiderCarried(PawnAnalysis analysis, PawnFitContext context,
-            ThingWithComps weapon)
-        {
-            if (!CanUseLogicalHand(analysis.Pawn, weapon) ||
-                !analysis.IsHandType(weapon.def))
-            {
-                return;
-            }
-            float score = analysis.CachedScore(context, weapon);
-            if (score > analysis.BestCarriedPrimaryScore)
-            {
-                analysis.BestCarriedPrimaryScore = score;
-                analysis.BestCarriedPrimary = weapon;
-            }
         }
 
         /// <summary>
@@ -1170,7 +1084,7 @@ namespace Armory
                 return false;
             }
 
-            string reason;
+            Reason reason;
             return SimpleSidearmsAdapter.CanUseSidearm(pawn.Pawn, variant.Probe, out reason) &&
                    SimpleSidearmsAdapter.IsValidSidearmForPawn(pawn.Pawn, variant.Probe,
                        out reason);
@@ -1243,7 +1157,7 @@ namespace Armory
                 // Def-level rules only: a hypothetical new weapon has no biocoding,
                 // bond or inventory state, and transient slot/capacity rules must not
                 // suppress demand.
-                string reason;
+                Reason reason;
                 if (!IsUsableAsBackup(variant.Probe) ||
                     !SimpleSidearmsAdapter.CanUseSidearm(pawn.Pawn, variant.Probe, out reason) ||
                     !SimpleSidearmsAdapter.IsValidSidearmForPawn(pawn.Pawn, variant.Probe,

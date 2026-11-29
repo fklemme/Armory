@@ -305,7 +305,7 @@ namespace Armory
                 Candidate top = pawn.TopOverall;
                 Candidate ready = pawn.TopReady;
                 SnapshotLog(string.Format(
-                    "[Armory]   {0}: role {1}; combat {2} ({3}, prefers {4}); current {5}; logical hand {6}; best hand {7} ({8:0}) [{9}]; ready {10}; hand ranked {11}, incompatible {12}; automation {13}; hand locked {14}",
+                    "[Armory]   {0}: role {1}; combat {2} ({3}, prefers {4}); current {5}; logical hand {6}; best hand {7} ({8:0}) [{9}]; ready {10}; hand ranked {11}, incompatible {12}; hold {13}; next {15}; hand locked {14}",
                     pawn.Pawn.LabelShort,
                     pawn.HasRole
                         ? ((pawn.RoleIsRanged.Value ? "ranged" : "melee") + " (" + pawn.RoleSource + ")")
@@ -321,8 +321,9 @@ namespace Armory
                     ready == null ? "none" : ready.Weapon.Label,
                     pawn.Ranked.Count,
                     pawn.Incompatible.Count,
-                    pawn.AutomationNote ?? "ok",
-                    pawn.HandLocked ? "yes" : "no"));
+                    pawn.Plan == null || pawn.Plan.Hold == null ? "none" : pawn.Plan.Hold.Text,
+                    pawn.HandLocked ? "yes" : "no",
+                    pawn.Plan == null || pawn.Plan.Next == null ? "none" : pawn.Plan.Next.Describe()));
                 for (int j = 0; j < pawn.Ranked.Count && j < 4; j++)
                 {
                     Candidate candidate = pawn.Ranked[j];
@@ -355,7 +356,7 @@ namespace Armory
                     }
 
                     SnapshotLog(string.Format(
-                        "[Armory]     Sidearm 2 (ranged): carried {0}; coverage {1:0.0}; gain {2:0}%; band {3}; candidates {4}; held {5}; combat draw {6}; sidearm remembered {7}; hand remembered {8}",
+                        "[Armory]     Sidearm 2 (ranged): carried {0}; coverage {1:0.0}; gain {2:0}%; band {3}; candidates {4}; held {5}; sidearm remembered {6}; hand remembered {7}",
                         pawn.BestCarriedSidearmTwo == null
                             ? "none"
                             : pawn.BestCarriedSidearmTwo.LabelCap,
@@ -366,7 +367,6 @@ namespace Armory
                             : "none",
                         pawn.SidearmTwoCandidates.Count,
                         pawn.DrawnSidearm ? pawn.DrawnSidearmName : "no",
-                        pawn.CombatSidearmDraw ? "yes" : "no",
                         pawn.CurrentSidearmRemembered ? "yes" : "no",
                         pawn.PlannedHandRemembered ? "yes" : "no"));
                     for (int j = 0; j < pawn.SidearmTwoCandidates.Count && j < 3; j++)

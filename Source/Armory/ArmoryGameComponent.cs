@@ -16,7 +16,9 @@ namespace Armory
         DropExtraSidearm,
         ForgetSidearmMemory,
         RememberSidearm,
-        AlignSimpleSidearms
+        AlignSimpleSidearms,
+        ManualPause,
+        ReclaimDropped
     }
 
     /// <summary>Session-only decision log for the automation tab.</summary>
@@ -54,7 +56,7 @@ namespace Armory
         public static void Record(int tick, Pawn pawn, ThingWithComps weapon, DecisionKind kind,
             string reason)
         {
-            Record(tick, pawn, weapon == null ? null : weapon.LabelCap, kind, reason);
+            Record(tick, pawn, weapon == null ? null : weapon.LabelCap.StripTags(), kind, reason);
         }
 
         /// <summary>Records a decision about a weapon that has no live Thing (for example
@@ -66,7 +68,8 @@ namespace Armory
             {
                 return;
             }
-            string weapon = string.IsNullOrEmpty(weaponLabel) ? "?" : weaponLabel;
+            string weapon = string.IsNullOrEmpty(weaponLabel) ? "?" : weaponLabel.StripTags();
+            reason = reason == null ? null : reason.StripTags();
             Instance.decisions.Add(new Decision
             {
                 Tick = tick,

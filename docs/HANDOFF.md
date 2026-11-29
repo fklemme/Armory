@@ -1,6 +1,6 @@
 # Handoff / project state
 
-**Snapshot:** Armory **0.13.0**, RimWorld **1.6.4871**.
+**Snapshot:** Armory **0.14.0**, RimWorld **1.6.4871**.
 Build is clean (0 warnings, 0 errors). The only test hook is the marker-armed
 driver in `Source/Armory/Testing` (inert in normal play).
 Git repository on `main`; 0.2.3 through 0.12.4 are committed (0.12.3 and 0.12.4
@@ -56,17 +56,25 @@ Milestones 0-6 are implemented:
   (PHANTOM/LOOP/ERROR/...), screenshots of any view at any resolution. Dev-mode
   debug action **Dump colonist state** uses the same dump. See
   [`docs/TESTING.md`](TESTING.md).
+- **0.14.0 - quality round, phase 1 (correctness)**: one plan per colonist
+  (`Source/Armory/Planning`) built per snapshot and shared by planner, UI and test
+  dump; coded `Reason`s instead of free-text blockers; manual changes only for
+  weapons from the map; reclaim of weapons dropped when downed; SS gets the
+  phantom grace to retrieve before Armory refills; safe drop-first upgrades;
+  job-length claims; settings `equipDrafted` and `alignSimpleSidearms` removed;
+  scenario presets and STUCK/MANUAL_PAUSE/PENDING_PICKUPS checks. Details in
+  [`docs/SIDEARMS.md`](SIDEARMS.md).
 
 **Next:** the quality round. Features are considered complete; each phase ends
-with a minor version: 1) correctness/robustness audit and one structured
-"why not" reason model shared by planner, log and UI (0.14.0); 2) GUI redesign
+with a minor version: 1) done in 0.14.0 (correctness and the structured
+"why not" plan shared by planner, log and UI); 2) GUI redesign
 (less redundancy, real section headers, key info first; must work at 1080p/1.0
 and 1440p ultrawide/1.25) (0.15.0); 3) docs/code cleanup, including splitting
 this file into a short handoff plus a changelog (0.16.0). No backward
 compatibility is needed before 1.0. Localization is deferred. Older open items:
 container scanning, auto-haul, raid arming, Workshop screenshots/updates. The
 Workshop item was created with 0.9.2 and updated to 0.10.8; its page is being
-made public. 0.12.4 through 0.13.0 are not uploaded yet. Upload once the private test is good
+made public. 0.12.4 through 0.14.0 are not uploaded yet. Upload once the private test is good
 enough.
 0.10.0 added the typed hand model, passion-based role assignment and automatic
 hand-type alignment; 0.10.1 polished the UI and list limits; 0.10.2 hardened

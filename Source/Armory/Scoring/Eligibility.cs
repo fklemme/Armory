@@ -8,25 +8,16 @@ namespace Armory
     /// <summary>Blockers are reported as reasons, never folded into the score.</summary>
     public static class Eligibility
     {
-        public const string Forbidden = "Forbidden";
-        public const string OutsideArea = "Outside allowed area";
-        public const string Unreachable = "No path to weapon";
-        public const string Reserved = "Reserved by another job";
-        public const string AlreadyCarried = "Already carried";
-
         /// <param name="deep">
         /// Adds reachability and reservation checks. These are relatively expensive, so bulk
-        /// ranking uses the cheap gates and the detail pane asks for the deep answer.
+        /// ranking uses the cheap gates and the plan asks for the deep answer once.
         /// </param>
         /// <param name="hard">
         /// True when the blocker is permanent (biocoded, bonded, role). Soft blockers such as
         /// forbidden, allowed area, reachability, and reservations can be fixed by the player.
         /// </param>
-        public static bool Check(Pawn pawn, ThingWithComps weapon, bool deep, out string reason, out bool hard)
+        public static bool Check(Pawn pawn, ThingWithComps weapon, bool deep, out Reason reason, out bool hard)
         {
-            reason = null;
-            hard = false;
-
             if (!CheckEquippable(pawn, weapon, out reason, out hard))
             {
                 return false;
@@ -34,7 +25,7 @@ namespace Armory
 
             // Simple Sidearms has the final say on this pawn's primary type and forced states.
             // These are player intents, not permanent restrictions, so they stay soft blockers.
-            string sidearmReason;
+            Reason sidearmReason;
             if (SimpleSidearmsAdapter.TryGetPrimaryBlocker(pawn, weapon, out sidearmReason))
             {
                 reason = sidearmReason;
@@ -49,16 +40,12 @@ namespace Armory
         /// primary-mode and forced-primary blockers do not apply. Hard failures (biocoded,
         /// bonded elsewhere, role) mean the weapon is not a sidearm candidate at all.
         /// </summary>
-        public static bool CheckSidearm(Pawn pawn, ThingWithComps weapon, bool deep, out string reason, out bool hard)
+        public static bool CheckSidearm(Pawn pawn, ThingWithComps weapon, bool deep, out Reason reason, out bool hard)
         {
-            reason = null;
-            hard = false;
-
             if (!CheckSidearmRules(pawn, weapon, out reason, out hard))
             {
                 return false;
             }
-
             return CheckWorld(pawn, weapon, deep, out reason);
         }
 
@@ -67,32 +54,54 @@ namespace Armory
         /// reservations, so the planner can tell "SS has no room right now" apart from
         /// "the pawn cannot walk to it".
         /// </summary>
-        public static bool CheckSidearmRules(Pawn pawn, ThingWithComps weapon, out string reason, out bool hard)
+        public static bool CheckSidearmRules(Pawn pawn, ThingWithComps weapon, out Reason reason, out bool hard)
         {
-            reason = null;
-            hard = false;
-
             if (!CheckEquippable(pawn, weapon, out reason, out hard))
             {
                 return false;
             }
+            return SimpleSidearmsAdapter.CanPickupSidearm(pawn, weapon, out reason);
+        }
 
-            string sidearmReason;
-            if (!SimpleSidearmsAdapter.CanPickupSidearm(pawn, weapon, out sidearmReason))
+        /// <summary>World-only gate: forbidden, allowed area, reachability, reservation.</summary>
+        public static bool CheckWorld(Pawn pawn, ThingWithComps weapon, bool deep, out Reason reason)
+        {
+            reason = null;
+
+            if (ForbidUtility.IsForbidden(weapon, pawn))
             {
-                // SS reports terse localized keys ("Slots full", "No free space"); rewrite
-                // the capacity failures so the UI says which limit was hit and why.
-                reason = SimpleSidearmsAdapter.ExplainPickupFailure(pawn, weapon, sidearmReason);
+                reason = Reason.Forbidden;
                 return false;
             }
 
-            return true;
-        }
+            if (weapon.Spawned)
+            {
+                Area allowed = pawn.playerSettings == null
+                    ? null
+                    : pawn.playerSettings.EffectiveAreaRestrictionInPawnCurrentMap;
+                if (allowed != null && !allowed[weapon.Position])
+                {
+                    reason = Reason.OutsideArea;
+                    return false;
+                }
 
-        /// <summary>World-only sidearm gate: forbidden, allowed area, reachability, reservation.</summary>
-        public static bool CheckSidearmWorld(Pawn pawn, ThingWithComps weapon, bool deep, out string reason)
-        {
-            return CheckWorld(pawn, weapon, deep, out reason);
+                if (deep)
+                {
+                    if (!pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Deadly))
+                    {
+                        reason = Reason.Unreachable;
+                        return false;
+                    }
+                    if (pawn.Map != null &&
+                        !pawn.Map.reservationManager.CanReserve(pawn, weapon, 1, -1, null, false))
+                    {
+                        reason = Reason.Reserved;
+                        return false;
+                    }
+                }
+            }
+
+            return true;
         }
 
         /// <summary>
@@ -101,27 +110,39 @@ namespace Armory
         /// weapon is already carried.
         /// </summary>
         public static bool CanUseCarriedWeapon(Pawn pawn, ThingWithComps weapon,
-            out string reason, out bool hard)
+            out Reason reason, out bool hard)
         {
             return CheckEquippable(pawn, weapon, out reason, out hard);
         }
 
-        private static bool CheckEquippable(Pawn pawn, ThingWithComps weapon, out string reason, out bool hard)
+        /// <summary>Convenience form when only the yes/no answer matters.</summary>
+        public static bool CanUseCarriedWeapon(Pawn pawn, ThingWithComps weapon)
+        {
+            Reason reason;
+            bool hard;
+            return CheckEquippable(pawn, weapon, out reason, out hard);
+        }
+
+        private static bool CheckEquippable(Pawn pawn, ThingWithComps weapon, out Reason reason, out bool hard)
         {
             reason = null;
             hard = false;
 
             if (weapon == null || weapon.Destroyed || weapon.def == null)
             {
-                reason = "Destroyed";
+                reason = Reason.Destroyed;
                 hard = true;
                 return false;
             }
 
             CompBiocodable bio = weapon.GetComp<CompBiocodable>();
-            if (bio != null && bio.Biocoded && bio.CodedPawn != null && bio.CodedPawn != pawn)
+            if (bio != null && bio.Biocoded && bio.CodedPawn != pawn)
             {
-                reason = "Biocoded to " + bio.CodedPawn.LabelShort;
+                // CodedPawn is null once the owner is gone; the comp keeps the label.
+                string owner = bio.CodedPawn != null ? bio.CodedPawn.LabelShort : bio.CodedPawnLabel;
+                reason = new Reason(ReasonCode.Biocoded, string.IsNullOrEmpty(owner)
+                    ? "Biocoded to someone else"
+                    : "Biocoded to " + owner);
                 hard = true;
                 return false;
             }
@@ -130,14 +151,15 @@ namespace Armory
             {
                 // Bonding is permanent. Let the player choose the pawn and equip it
                 // manually instead of having the planner create a bond as a side effect.
-                reason = "Persona: bond manually";
+                reason = Reason.PersonaBondManually;
                 return false;
             }
 
             string equipReason;
             if (!EquipmentUtility.CanEquip(weapon, pawn, out equipReason, true))
             {
-                reason = string.IsNullOrEmpty(equipReason) ? "Cannot equip" : equipReason;
+                reason = new Reason(ReasonCode.CannotEquip,
+                    string.IsNullOrEmpty(equipReason) ? "Cannot equip" : equipReason.StripTags());
                 hard = true;
                 return false;
             }
@@ -205,46 +227,6 @@ namespace Armory
         {
             CompBladelinkWeapon blade = weapon == null ? null : weapon.GetComp<CompBladelinkWeapon>();
             return blade != null && blade.Biocodable && blade.CodedPawn == null;
-        }
-
-        private static bool CheckWorld(Pawn pawn, ThingWithComps weapon, bool deep, out string reason)
-        {
-            reason = null;
-
-            if (ForbidUtility.IsForbidden(weapon, pawn))
-            {
-                reason = Forbidden;
-                return false;
-            }
-
-            if (weapon.Spawned)
-            {
-                Area allowed = pawn.playerSettings == null
-                    ? null
-                    : pawn.playerSettings.EffectiveAreaRestrictionInPawnCurrentMap;
-                if (allowed != null && !allowed[weapon.Position])
-                {
-                    reason = OutsideArea;
-                    return false;
-                }
-
-                if (deep)
-                {
-                    if (!pawn.CanReach(weapon, PathEndMode.ClosestTouch, Danger.Deadly))
-                    {
-                        reason = Unreachable;
-                        return false;
-                    }
-                    if (pawn.Map != null &&
-                        !pawn.Map.reservationManager.CanReserve(pawn, weapon, 1, -1, null, false))
-                    {
-                        reason = Reserved;
-                        return false;
-                    }
-                }
-            }
-
-            return true;
         }
     }
 }

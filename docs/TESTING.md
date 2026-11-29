@@ -64,6 +64,8 @@ folder). No copy-in scaffold, nothing to delete before committing.
 | `-DumpEvery` | Extra state dump every N ticks |
 | `-Speed` | `Normal` .. `Ultrafast` (default) |
 | `-Set name=value` | Override any public `ArmorySettings` field (repeatable) |
+| `-Action tick\|verb\|colonist[\|arg]` | Scenario step at a tick offset (repeatable): `draw-sidearm`, `draft`, `undraft`, `destroy-sidearm`, `drop-sidearm` (optional `melee`/`ranged`), `down`, `heal` |
+| `-Scenario name` | Preset actions, `-Ticks 12000` unless given: `downed` (down + heal), `drop`, `destroy`, `drawn`, `drafted` (draft, draw, undraft), or `all`; each uses its own colonist |
 | `-Capture View[:Colonist]` | Screenshot an Armory view; views: Colonists, Weapons, Upgrades, Log |
 | `-Width` / `-Height` / `-UiScale` | Window and UI scale (default 1600x900 @ 1.0) |
 | `-Build` | `dotnet build -c Release` first |
@@ -101,6 +103,11 @@ pawn Banks | role ranged Assault | managed | job Mine | drafted no
   ss     mode BySkill | remembered Steel gladius, Unique hellcat rifle | missing - | default Unique hellcat rifle | preferred - | forced -
 ```
 
+Each colonist also gets `plan` (hold and next step) and `slots` lines (per slot: the
+step, `keep` or `empty` with the best blocked option and its reason code, or a
+note). In an action, a colonist can be given as `#N`: the Nth colonist (by name)
+that holds a hand weapon and at least one sidearm, fixed at its first use.
+
 `{...}` is the weapon type of a named unique weapon, which is what SS memory
 lists. `#n` is the thing id. `holds` marks `[cargo]` (Pick Up And Haul) and
 `[carrying]`.
@@ -117,6 +124,9 @@ Checks (`ArmoryInvariants`), state checks only after a run with ticks:
 | `UNREMEMBERED` | WARN | A held weapon is missing from SS memory |
 | `HAND` | WARN | Equipped weapon differs from the logical hand (no sidearm drawn) |
 | `BUSY` | WARN | A pawn made more than one decision per in-game hour |
+| `STUCK` | WARN | The plan has a step and no hold, but nothing happened for 6000 ticks |
+| `MANUAL_PAUSE` | WARN | A manual change was detected (a scripted run has no player input) |
+| `PENDING_PICKUPS` | WARN | More than one sidearm pickup job current or queued for one colonist |
 
 With `-Set autoEquipEnabled=False` the state checks describe the save itself,
 which is useful to confirm that a problem exists before testing a fix.

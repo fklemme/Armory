@@ -24,7 +24,6 @@ namespace Armory.Compatibility
         private const string MemoryTypeName = "SimpleSidearms.rimworld.CompSidearmMemory";
         private const string StatCalculatorTypeName = "PeteTimesSix.SimpleSidearms.Utilities.StatCalculator";
         private const string WeaponAssignmentTypeName = "PeteTimesSix.SimpleSidearms.Utilities.WeaponAssingment";
-        private const string GettersFiltersTypeName = "PeteTimesSix.SimpleSidearms.Utilities.GettersFilters";
         private const string ExtensionsTypeName = "PeteTimesSix.SimpleSidearms.Extensions";
         private const string PairTypeName = "SimpleSidearms.rimworld.ThingDefStuffDefPair";
         private const string SimpleSidearmsTypeName = "PeteTimesSix.SimpleSidearms.SimpleSidearms";
@@ -82,7 +81,13 @@ namespace Armory.Compatibility
         private static bool initialized;
         private static bool active;
         private static bool failed;
-        private static bool preferredPrimaryCheckFailed;
+        private static string disabledReason;
+
+        /// <summary>Why the integration switched itself off this session, or null.</summary>
+        public static string DisabledReason
+        {
+            get { return disabledReason; }
+        }
 
         private static Type memoryType;
         private static Type statCalculatorType;
@@ -98,14 +103,10 @@ namespace Armory.Compatibility
         private static MethodInfo setRangedDefaultMethod;
         private static MethodInfo setMeleePreferredMethod;
         private static MethodInfo forgetSidearmMemoryMethod;
-        private static MethodInfo findBestRangedMethod;
-        private static MethodInfo findBestMeleeMethod;
         private static MethodInfo isValidSidearmMethod;
         private static ConstructorInfo pairConstructor;
-        private static FieldInfo tupleItem1Field;
         private static MethodInfo skillPreferenceMethod;
         private static PropertyInfo settingsProperty;
-        private static FieldInfo skipDangerousField;
         private static FieldInfo separateModesField;
         private static FieldInfo singleModeField;
         private static FieldInfo singleMeleeModeField;
@@ -248,16 +249,6 @@ namespace Armory.Compatibility
             }
         }
 
-        /// <summary>True after the SS carried-primary reflection call failed once.</summary>
-        public static bool PreferredPrimaryCheckFailed
-        {
-            get
-            {
-                EnsureInitialized();
-                return preferredPrimaryCheckFailed;
-            }
-        }
-
         /// <summary>Player setting; defaults to on so Armory never silently fights Simple Sidearms.</summary>
         public static bool RespectEnabled
         {
@@ -309,7 +300,7 @@ namespace Armory.Compatibility
         /// Returns why Armory must not equip this weapon as a primary, or false when there is
         /// no Simple Sidearms objection. Only consulted while <see cref="RespectEnabled"/> is on.
         /// </summary>
-        public static bool TryGetPrimaryBlocker(Pawn pawn, ThingWithComps weapon, out string reason)
+        public static bool TryGetPrimaryBlocker(Pawn pawn, ThingWithComps weapon, out Reason reason)
         {
             reason = null;
             if (!RespectEnabled || weapon == null || !Active)
@@ -325,7 +316,7 @@ namespace Armory.Compatibility
 
             if (state.ForcedUnarmed)
             {
-                reason = state.VetoReason ?? "Forced unarmed";
+                reason = new Reason(ReasonCode.SimpleSidearmsForced, state.VetoReason ?? "Forced unarmed");
                 return true;
             }
 
@@ -333,7 +324,7 @@ namespace Armory.Compatibility
             {
                 if (!Matches(weapon, state.ForcedWeaponDef, state.ForcedWeaponStuff))
                 {
-                    reason = "Forced weapon: " + state.ForcedWeaponLabel;
+                    reason = new Reason(ReasonCode.SimpleSidearmsForced, "Forced weapon: " + state.ForcedWeaponLabel);
                     return true;
                 }
                 return false;
@@ -341,7 +332,7 @@ namespace Armory.Compatibility
 
             if (state.PrefersUnarmed)
             {
-                reason = state.VetoReason ?? "Prefers unarmed";
+                reason = new Reason(ReasonCode.SimpleSidearmsForced, state.VetoReason ?? "Prefers unarmed");
                 return true;
             }
 
@@ -354,9 +345,9 @@ namespace Armory.Compatibility
             if (state.PreferredPrimaryIsRanged.HasValue && state.CarriesPreferredPrimary &&
                 !MatchesPrimaryType(weapon.def, state.PreferredPrimaryIsRanged.Value))
             {
-                reason = state.PreferredPrimaryIsRanged.Value
+                reason = new Reason(ReasonCode.WrongHandType, state.PreferredPrimaryIsRanged.Value
                     ? "Requires a ranged hand"
-                    : "Requires a melee hand";
+                    : "Requires a melee hand");
                 return true;
             }
 
@@ -865,11 +856,11 @@ namespace Armory.Compatibility
         }
 
         /// <summary>
-        /// Wraps Simple Sidearms' own sidearm allowance check. Not used for primaries yet;
-        /// milestone 4 uses it to validate sidearm candidates. Returns true when SS is absent
-        /// or the check cannot be resolved.
+        /// Simple Sidearms' own pickup allowance (slots, mass, weapon rules) for this exact
+        /// weapon. SS answers with terse localized text; it is translated back into a coded
+        /// <see cref="Reason"/>. Returns true when SS is absent.
         /// </summary>
-        public static bool CanPickupSidearm(Pawn pawn, ThingWithComps weapon, out string reason)
+        public static bool CanPickupSidearm(Pawn pawn, ThingWithComps weapon, out Reason reason)
         {
             reason = null;
             if (!Active || canPickupSidearmMethod == null || pawn == null || weapon == null)
@@ -881,52 +872,58 @@ namespace Armory.Compatibility
             try
             {
                 bool result = (bool)canPickupSidearmMethod.Invoke(null, arguments);
-                reason = arguments[2] as string;
+                if (!result)
+                {
+                    reason = ExplainPickupFailure(pawn, weapon, arguments[2] as string);
+                }
                 return result;
             }
             catch (Exception exception)
             {
-                reason = "Simple Sidearms pickup check failed";
+                reason = CheckFailed;
                 Disable("CanPickupSidearmInstance failed", exception);
                 return false;
             }
         }
 
+        private static readonly Reason CheckFailed =
+            new Reason(ReasonCode.SimpleSidearmsUnavailable, "Simple Sidearms check failed");
+
         /// <summary>
-        /// Rewrites Simple Sidearms' terse pickup failures into Armory's own wording.
-        /// SS returns localized text, so the same translation keys are resolved through
-        /// <see cref="Translator"/> and compared; anything unrecognized passes through.
+        /// Maps Simple Sidearms' localized pickup failures to coded reasons. SS's text is
+        /// compared with the same translation keys; anything unrecognized is kept as an
+        /// SS rule with SS's own wording.
         /// </summary>
-        public static string ExplainPickupFailure(Pawn pawn, ThingWithComps weapon, string ssReason)
+        private static Reason ExplainPickupFailure(Pawn pawn, ThingWithComps weapon, string ssReason)
         {
             if (string.IsNullOrEmpty(ssReason))
             {
-                return "Simple Sidearms will not allow this sidearm";
+                return new Reason(ReasonCode.SimpleSidearmsRule,
+                    "Simple Sidearms does not allow this sidearm");
             }
-
             if (MatchesTranslation(ssReason, "SidearmPickupFail_NoFreeSpace"))
             {
                 if (pawn == null || weapon == null || weapon.def == null)
                 {
-                    return "No free carrying capacity";
+                    return new Reason(ReasonCode.NoCarryCapacity, "No free carrying capacity");
                 }
                 // Match SS's own pair-aware abstract mass and free-capacity numbers.
                 float mass = weapon.def.GetStatValueAbstract(StatDefOf.Mass, weapon.Stuff);
                 float free = MassUtility.FreeSpace(pawn);
-                return string.Format("Can't carry ({0:0.##} kg, {1:0.##} kg free)", mass, free);
+                return new Reason(ReasonCode.NoCarryCapacity,
+                    string.Format("Can't carry ({0:0.##} kg, {1:0.##} kg free)", mass, free));
             }
-
             if (MatchesTranslation(ssReason, "SidearmPickupFail_AllSlotsFull"))
             {
-                return "All sidearm slots are full";
+                return Reason.AllSlotsFull;
             }
             if (MatchesTranslation(ssReason, "SidearmPickupFail_MeleeSlotsFull"))
             {
-                return "All melee sidearm slots are full";
+                return Reason.MeleeSlotsFull;
             }
             if (MatchesTranslation(ssReason, "SidearmPickupFail_RangedSlotsFull"))
             {
-                return "All ranged sidearm slots are full";
+                return Reason.RangedSlotsFull;
             }
             if (MatchesTranslation(ssReason, "BladelinkBondedToSomeoneElse"))
             {
@@ -935,13 +932,14 @@ namespace Armory.Compatibility
                 {
                     // Simple Sidearms compares CodedPawn (null) with the pawn and reports
                     // "bonded to someone else" for an unbonded persona weapon.
-                    return "Persona: bond manually";
+                    return Reason.PersonaBondManually;
                 }
-                return blade != null && !string.IsNullOrEmpty(blade.CodedPawnLabel)
-                    ? "Bonded to " + blade.CodedPawnLabel
-                    : "Bonded to someone else";
+                return new Reason(ReasonCode.Bonded,
+                    blade != null && !string.IsNullOrEmpty(blade.CodedPawnLabel)
+                        ? "Bonded to " + blade.CodedPawnLabel
+                        : "Bonded to someone else");
             }
-            return ssReason;
+            return new Reason(ReasonCode.SimpleSidearmsRule, ssReason.StripTags());
         }
 
         private static bool MatchesTranslation(string text, string key)
@@ -956,21 +954,23 @@ namespace Armory.Compatibility
         /// sidearm necessarily resolves. Mass/free-space failures are not presumed
         /// drop-solvable without a full virtual-inventory calculation.
         /// </summary>
-        public static bool SlotBlockerResolvedByDrop(string blocker, ThingWithComps current)
+        public static bool SlotBlockerResolvedByDrop(Reason blocker, ThingWithComps current)
         {
-            if (current == null || current.def == null || string.IsNullOrEmpty(blocker))
+            if (current == null || current.def == null || blocker == null)
             {
                 return false;
             }
-            if (blocker == "All sidearm slots are full")
+            switch (blocker.Code)
             {
-                return true;
+                case ReasonCode.AllSlotsFull:
+                    return true;
+                case ReasonCode.MeleeSlotsFull:
+                    return current.def.IsMeleeWeapon;
+                case ReasonCode.RangedSlotsFull:
+                    return current.def.IsRangedWeapon;
+                default:
+                    return false;
             }
-            if (blocker == "All melee sidearm slots are full")
-            {
-                return current.def.IsMeleeWeapon;
-            }
-            return blocker == "All ranged sidearm slots are full" && current.def.IsRangedWeapon;
         }
 
         /// <summary>
@@ -978,7 +978,8 @@ namespace Armory.Compatibility
         /// slot/mass limits. Used to rule out drop-first upgrades that would still be denied.
         /// Returns true when the check is unavailable.
         /// </summary>
-        public static bool CanUseSidearm(Pawn pawn, ThingWithComps weapon, out string reason)        {
+        public static bool CanUseSidearm(Pawn pawn, ThingWithComps weapon, out Reason reason)
+        {
             reason = null;
             EnsureInitialized();
             if (!active || canUseSidearmMethod == null || pawn == null || weapon == null)
@@ -989,14 +990,16 @@ namespace Armory.Compatibility
             {
                 object[] arguments = { weapon, pawn, null };
                 bool result = (bool)canUseSidearmMethod.Invoke(null, arguments);
-                reason = arguments[2] as string;
+                if (!result)
+                {
+                    reason = ExplainPickupFailure(pawn, weapon, arguments[2] as string);
+                }
                 return result;
             }
             catch (Exception exception)
             {
-                reason = "Simple Sidearms usability check failed";
-                Log.Warning("[Armory] Simple Sidearms sidearm usability check failed: " +
-                            exception.GetType().Name + ": " + exception.Message);
+                reason = CheckFailed;
+                Disable("canUseSidearmInstance failed", exception);
                 return false;
             }
         }
@@ -1008,9 +1011,8 @@ namespace Armory.Compatibility
         /// check is unavailable; callers that are about to drop a weapon must also require
         /// <see cref="CanCheckRelativeLimits"/>.
         /// </summary>
-        public static bool IsValidSidearmForPawn(Pawn pawn, ThingWithComps weapon, out string reason)
+        public static bool IsValidSidearmForPawn(Pawn pawn, ThingWithComps weapon, out Reason reason)
         {
-            reason = null;
             if (!IsValidSidearmType(weapon, out reason))
             {
                 return false;
@@ -1023,7 +1025,7 @@ namespace Armory.Compatibility
             if ((pawn.CombinedDisabledWorkTags & WorkTags.Violent) != 0 &&
                 !IsTool(weapon.def))
             {
-                reason = "Pacifist: only tools allowed";
+                reason = new Reason(ReasonCode.PacifistToolsOnly, "Pacifist: only tools allowed");
                 return false;
             }
 
@@ -1055,24 +1057,25 @@ namespace Armory.Compatibility
                 float capacity = MassUtility.Capacity(pawn, null);
                 if (mass >= relative * capacity)
                 {
-                    reason = separate
+                    reason = new Reason(ReasonCode.TooHeavy, separate
                         ? (melee ? "Too heavy for a melee sidearm" : "Too heavy for a ranged sidearm")
-                        : "Too heavy for a sidearm";
+                        : "Too heavy for a sidearm");
                     return false;
                 }
                 return true;
             }
             catch (Exception exception)
             {
-                reason = "Simple Sidearms relative-sidearm check failed";
-                Log.Warning("[Armory] Simple Sidearms relative-sidearm check failed: " +
-                            exception.GetType().Name + ": " + exception.Message);
+                reason = CheckFailed;
+                Disable("relative-weight sidearm check failed", exception);
                 return false;
             }
         }
 
         private static bool IsTool(ThingDef def)
         {
+            // Mirrors Simple Sidearms' own tool rule, which is broader than Armory's
+            // Eligibility.IsWorkTool: SS treats any stat-offset item as a tool.
             if (def == null)
             {
                 return false;
@@ -1090,7 +1093,7 @@ namespace Armory.Compatibility
         /// Used to decide whether dropping an existing backup can make room for this weapon.
         /// Returns true when the check is unavailable.
         /// </summary>
-        public static bool IsValidSidearmType(ThingWithComps weapon, out string reason)
+        public static bool IsValidSidearmType(ThingWithComps weapon, out Reason reason)
         {
             reason = null;
             EnsureInitialized();
@@ -1104,14 +1107,16 @@ namespace Armory.Compatibility
                 object pair = pairConstructor.Invoke(new object[] { weapon.def, weapon.Stuff });
                 object[] arguments = { pair, null };
                 bool result = (bool)isValidSidearmMethod.Invoke(null, arguments);
-                reason = arguments[1] as string;
+                if (!result)
+                {
+                    reason = ExplainPickupFailure(null, weapon, arguments[1] as string);
+                }
                 return result;
             }
             catch (Exception exception)
             {
-                reason = "Simple Sidearms sidearm-type check failed";
-                Log.Warning("[Armory] Simple Sidearms sidearm-type check failed: " +
-                            exception.GetType().Name + ": " + exception.Message);
+                reason = CheckFailed;
+                Disable("isValidSidearm failed", exception);
                 return false;
             }
         }
@@ -1139,8 +1144,7 @@ namespace Armory.Compatibility
             }
             catch (Exception exception)
             {
-                Log.Warning("[Armory] Simple Sidearms DropSidearm failed: " +
-                            exception.GetType().Name + ": " + exception.Message);
+                Disable("DropSidearm failed", exception);
                 return false;
             }
         }
@@ -1166,8 +1170,7 @@ namespace Armory.Compatibility
             }
             catch (Exception exception)
             {
-                Log.Warning("[Armory] Simple Sidearms equipping a carried hand weapon failed: " +
-                            exception.GetType().Name + ": " + exception.Message);
+                Disable("equipSpecificWeaponFromInventory failed", exception);
                 return false;
             }
         }
@@ -1183,8 +1186,7 @@ namespace Armory.Compatibility
         {
             changed = false;
             addedToMemory = false;
-            if (!CanAlignHand || !RespectEnabled || ArmoryMod.Settings == null ||
-                !ArmoryMod.Settings.alignSimpleSidearms || pawn == null || pawn.Drafted ||
+            if (!CanAlignHand || !RespectEnabled || pawn == null || pawn.Drafted ||
                 weapon == null || weapon.def == null)
             {
                 return false;
@@ -1241,49 +1243,6 @@ namespace Armory.Compatibility
             {
                 Disable("aligning the Simple Sidearms hand preference failed", exception);
                 return false;
-            }
-        }
-
-        /// <summary>
-        /// Asks Simple Sidearms which carried weapon it would use as the primary for this
-        /// pawn (QuickSwitch filters: manual use, dangerous, EMP, blocked weapons). This is
-        /// the baseline Armory must beat; do not substitute "best carried by Armory score".
-        /// Returns null when SS would not switch or the call is unavailable.
-        /// </summary>
-        public static ThingWithComps GetPreferredCarriedPrimary(Pawn pawn, bool ranged)
-        {
-            if (!Active || pawn == null || preferredPrimaryCheckFailed)
-            {
-                return null;
-            }
-            try
-            {
-                if (ranged)
-                {
-                    if (findBestRangedMethod == null || tupleItem1Field == null)
-                    {
-                        return null;
-                    }
-                    object result = findBestRangedMethod.Invoke(null,
-                        new object[] { pawn, null, true, ShouldSkipDangerous(), true, true });
-                    return tupleItem1Field.GetValue(result) as ThingWithComps;
-                }
-
-                if (findBestMeleeMethod == null)
-                {
-                    return null;
-                }
-                // SS's idle melee choice passes includeRangedWithBash: false.
-                object[] arguments = { pawn, null, true, false, null };
-                bool found = (bool)findBestMeleeMethod.Invoke(null, arguments);
-                return found ? arguments[1] as ThingWithComps : null;
-            }
-            catch (Exception exception)
-            {
-                preferredPrimaryCheckFailed = true;
-                Log.Warning("[Armory] Simple Sidearms carried-primary check failed; using the current " +
-                            "primary as the baseline. " + exception.GetType().Name + ": " + exception.Message);
-                return null;
             }
         }
 
@@ -1348,29 +1307,8 @@ namespace Armory.Compatibility
             }
             catch (Exception exception)
             {
-                Log.Warning("[Armory] Simple Sidearms skill preference check failed: " + exception.Message);
+                Disable("getSkillWeaponPreference failed", exception);
                 return -1;
-            }
-        }
-
-        /// <summary>
-        /// SS's own "skip dangerous weapons" setting. The idle QuickSwitch uses it for
-        /// player-controlled colonists, so Armory's hand baseline must use the same rule.
-        /// </summary>
-        private static bool ShouldSkipDangerous()
-        {
-            if (settingsProperty == null || skipDangerousField == null)
-            {
-                return true;
-            }
-            try
-            {
-                object settings = settingsProperty.GetValue(null, null);
-                return settings == null || (bool)skipDangerousField.GetValue(settings);
-            }
-            catch
-            {
-                return true;
             }
         }
 
@@ -1612,35 +1550,6 @@ namespace Armory.Compatibility
                         null);
                 }
 
-                Type gettersType = FindType(GettersFiltersTypeName);
-                if (gettersType != null)
-                {
-                    findBestRangedMethod = gettersType.GetMethod(
-                        "findBestRangedWeapon",
-                        BindingFlags.Public | BindingFlags.Static,
-                        null,
-                        new[]
-                        {
-                            typeof(Pawn), typeof(LocalTargetInfo?), typeof(bool), typeof(bool),
-                            typeof(bool), typeof(bool)
-                        },
-                        null);
-                    findBestMeleeMethod = gettersType.GetMethod(
-                        "findBestMeleeWeapon",
-                        BindingFlags.Public | BindingFlags.Static,
-                        null,
-                        new[]
-                        {
-                            typeof(Pawn), typeof(ThingWithComps).MakeByRefType(), typeof(bool),
-                            typeof(bool), typeof(Pawn)
-                        },
-                        null);
-                    if (findBestRangedMethod != null)
-                    {
-                        tupleItem1Field = findBestRangedMethod.ReturnType.GetField("Item1");
-                    }
-                }
-
                 extensionsType = FindType(ExtensionsTypeName);
                 if (extensionsType != null)
                 {
@@ -1660,9 +1569,6 @@ namespace Armory.Compatibility
                     if (settingsProperty != null)
                     {
                         Type settingsType = settingsProperty.PropertyType;
-                        skipDangerousField = settingsType.GetField(
-                            "SkipDangerousWeapons",
-                            BindingFlags.Public | BindingFlags.Instance);
                         separateModesField = settingsType.GetField(
                             "SeparateModes",
                             BindingFlags.Public | BindingFlags.Instance);
@@ -1763,12 +1669,12 @@ namespace Armory.Compatibility
         /// </summary>
         public static void ResetRuntimeFailures()
         {
-            if (!failed && !preferredPrimaryCheckFailed)
+            if (!failed)
             {
                 return;
             }
             failed = false;
-            preferredPrimaryCheckFailed = false;
+            disabledReason = null;
             active = false;
             initialized = false;
         }
@@ -1780,6 +1686,7 @@ namespace Armory.Compatibility
                 return;
             }
             failed = true;
+            disabledReason = context + " (" + exception.GetType().Name + ")";
             active = false;
             Log.Warning("[Armory] Simple Sidearms integration disabled: " + context + ": " +
                         exception.GetType().Name + ": " + exception.Message);

@@ -45,7 +45,6 @@ namespace Armory.Testing
             {
                 return;
             }
-            string block = ArmoryPlanner.GetHardBlock(pawn, map, settings);
             bool hard;
             string note = ArmoryPlanner.GetAutomationNote(pawn, map, settings, now, out hard);
             string role = !analysis.RoleIsRanged.HasValue
@@ -53,10 +52,19 @@ namespace Armory.Testing
                 : analysis.RoleIsRanged.Value ? "ranged " + analysis.CombatRole : "melee";
             lines.Add(string.Format("pawn {0} | role {1} | {2} | job {3} | drafted {4}",
                 pawn.LabelShort, role,
-                block == null ? (string.IsNullOrEmpty(note) ? "managed" : "paused: " + note)
-                    : "blocked: " + block,
+                string.IsNullOrEmpty(note) ? "managed" : (hard ? "blocked: " : "paused: ") + note,
                 pawn.CurJobDef == null ? "-" : pawn.CurJobDef.defName,
                 pawn.Drafted ? "yes" : "no"));
+
+            PawnPlan plan = analysis.Plan;
+            if (plan != null)
+            {
+                lines.Add(string.Format("  plan   hold {0} | next {1}",
+                    plan.Hold == null ? "-" : plan.Hold.Code + " (" + plan.Hold.Text + ")",
+                    plan.Next == null ? "-" : plan.Next.Describe()));
+                lines.Add(string.Format("  slots  hand {0} | side1 {1} | side2 {2}",
+                    DescribeSlot(plan.Hand), DescribeSlot(plan.Sidearm1), DescribeSlot(plan.Sidearm2)));
+            }
 
             Candidate best = analysis.Ranked.Count > 0 ? analysis.Ranked[0] : null;
             lines.Add(string.Format("  hand   current {0} | logical {1} | best {2}{3}",
@@ -95,6 +103,21 @@ namespace Armory.Testing
                     memory.Forced ?? (memory.ForcedUnarmed ? "unarmed" : "-"),
                     memory.PreferredUnarmed ? " | prefers unarmed" : ""));
             }
+        }
+
+        private static string DescribeSlot(SlotPlan slot)
+        {
+            if (slot.Step != null)
+            {
+                return slot.Step.Describe();
+            }
+            if (slot.Blocked != null)
+            {
+                return (slot.Carried != null ? "keep; better " : "empty; best ") +
+                       (slot.BlockedWeapon ?? "?").StripTags() + " blocked: " +
+                       slot.Blocked.Code + " (" + slot.Blocked.Text + ")";
+            }
+            return string.IsNullOrEmpty(slot.Note) ? "ok" : slot.Note;
         }
 
         /// <summary>Equipment, inventory weapons and hauling cargo, marked so they can be told apart.</summary>

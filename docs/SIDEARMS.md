@@ -115,7 +115,7 @@ limits remains visible with the Simple Sidearms reason.
 Every planner pass, for each managed colonist:
 
 1. Wait while a Simple Sidearms sidearm or equip job is running. Do not act
-   while downed, drafted (unless enabled), or in a mental state.
+   while downed, drafted, or in a mental state.
 2. Count all carried combat weapons, including the equipped weapon. Simple
    Sidearms can temporarily draw a sidearm, so physical equipment/inventory
    location is not the same as the logical slot.
@@ -154,13 +154,13 @@ Simple Sidearms can temporarily draw Sidearm 2 as the primary. Armory must not
 interpret that as a missing sidearm or a hand downgrade:
 
 - sidearm counts come from the carried set, not inventory alone;
-- while the pawn is drafted, Armory waits for Simple Sidearms to stow a drawn
-  sidearm before queuing a hand swap;
-- outside combat a **remembered** sidearm that still fills a gap is left to
-  Simple Sidearms;
-- an **unremembered** sidearm, or a remembered **no-gap Sidearm 2**, is
-  temporary: Armory puts the remembered planned hand back through Simple
-  Sidearms' own inventory-equip helper, then removes the stale sidearm;
+- drafted colonists are never acted on;
+- once undrafted, Armory aligns Simple Sidearms' default with the planned hand and
+  puts that hand back through Simple Sidearms' own inventory-equip helper (since
+  0.14.0 alignment is always on while Simple Sidearms is respected). A no-gap
+  Sidearm 2 is removed afterwards;
+- the switch to a sidearm is never treated as a manual change, because the
+  weapon came from the colonist's own inventory;
 - the UI may show the currently held sidearm on the Hand line in the meantime,
   marked `(sidearm in hand)`, while the planned hand is shown in the detail.
 
@@ -352,6 +352,58 @@ which could drop the real remembered sidearm and interfere with hauling.
 - Verified on the current save: Grant and Jerry regained their remembered steel
   gladius; a synthetic hauled plasteel gladius was ignored and not dropped.
   Build clean: 0 warnings, 0 errors.
+
+## 0.14.0: one plan per colonist (quality round, phase 1)
+
+Before 0.14.0 the planner and the UI each decided on their own what should happen
+(hand upgrades, sidearm adds and upgrades), and the UI ran path and reservation
+checks for every row on every frame. Reasons were free text compared with
+`StartsWith`. Scenario runs (`tools/Test-Armory.ps1 -Scenario ...`) also showed
+four behavior bugs. All of this was reworked:
+
+- **Reasons** (`Model/Reason.cs`): every blocker is a `Reason` with a
+  `ReasonCode` and one sentence-case text. Code decides on codes (for example
+  `SlotBlockerResolvedByDrop` checks `AllSlotsFull`), the UI only shows the text.
+  Biocoded weapons whose owner is gone say who it was.
+- **Plan** (`Planning/`): `PlanBuilder` runs once per finished snapshot and gives
+  every colonist a `PawnPlan`: a hold (why nothing happens now), ordered steps
+  (restore hand, equip hand, drop, add, upgrade) and per slot either the step,
+  the blocked best option with its reason, or a note. Weapons are reserved across
+  colonists in planning order; colonists on hold do not reserve. All expensive
+  checks happen here, at most six per slot.
+- **Planner** (`ArmoryPlanner`) only executes: at most one step per colonist per
+  pass, re-validated live. The UI, Log and test dump show the same plan.
+- **Manual changes**: only a hand weapon taken from the map that Armory did not
+  order counts (weapons held within the last day are the colonist's own). Simple
+  Sidearms switching to a carried sidearm, including after a downing, no longer
+  pauses the colonist for six hours. Every pause is logged (`Manual change:
+  pause`).
+- **Downing**: weapons a colonist dropped when downed are unforbidden once it can
+  act again, within a day and while the map is calm (`Reclaim dropped weapon`,
+  setting **Reclaim weapons dropped when downed**).
+- **Retrieval**: while Simple Sidearms remembers a lost weapon that lies available
+  on the map, Armory leaves that slot to SS for the phantom grace period (one
+  hour), then forgets the memory and fills the slot itself. Before, both fetched
+  a weapon and one had to be dropped again. After Armory fills a slot, a
+  remembered weapon of the same kind that is no longer available is forgotten.
+- **Drop-first upgrades** happen only when the colonist can start the pickup now
+  (not asleep, in bed, or in a non-interruptible or player-forced job), and the
+  pickup interrupts the current casual job instead of waiting in the queue. With a
+  free Simple Sidearms slot, an upgrade is added first and the old weapon is
+  cleaned up as an extra, so the slot is never empty.
+- **Claims** last while the pickup job exists (plus 900 ticks), not a fixed
+  900 ticks.
+- Removed: the combat-draw branches (`CombatSidearmDraw` was always false), the
+  Simple Sidearms QuickSwitch hand baseline, the **Equip drafted colonists** and
+  **Align Simple Sidearms hand preference** settings (alignment is always on),
+  `DropBackup` and other dead code. Every Simple Sidearms reflection failure now
+  disables the integration once with a logged reason
+  (`SimpleSidearmsAdapter.DisabledReason`). Quest-lodger drop failures back off.
+
+Scenario results on the current save (`-Scenario all`, 12000 ticks): the downed
+colonist was healed, its dropped weapons reclaimed and re-armed without a manual
+pause; destroyed, dropped and drawn sidearms settled; no `LOOP`, `STUCK`,
+`MANUAL_PAUSE` or Armory errors.
 
 ## 0.12.5 follow-up: phantom sidearm memory
 

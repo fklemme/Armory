@@ -31,6 +31,11 @@
 
 .EXAMPLE
     .\tools\Test-Armory.ps1 -SaveName "Armory Testing" -Ticks 20000 -DumpEvery 5000 -Set "swapCooldownTicks=600"
+
+.EXAMPLE
+    .\tools\Test-Armory.ps1 -Scenario all
+    Regression scenarios (downed + heal, dropped, destroyed and drawn sidearms, drafted draw)
+    on five different colonists for 12000 ticks.
 #>
 
 param(
@@ -41,6 +46,9 @@ param(
     [string]$Speed = "Ultrafast",
     [string[]]$Capture = @(),
     [string[]]$Set = @(),
+    [string[]]$Action = @(),
+    [ValidateSet("", "downed", "drop", "destroy", "drawn", "drafted", "all")]
+    [string]$Scenario = "",
     [int]$Width = 1600,
     [int]$Height = 900,
     [double]$UiScale = 1.0,
@@ -56,6 +64,22 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repo = Split-Path -Parent $PSScriptRoot
+
+# Named scenarios. "#N" is the Nth colonist (by name) holding a hand weapon and a
+# sidearm, so the presets work on any save; each scenario uses its own colonist.
+$scenarios = [ordered]@{
+    downed  = @("600|down|#1", "3000|heal|#1")
+    drop    = @("600|drop-sidearm|#2")
+    destroy = @("600|destroy-sidearm|#3")
+    drawn   = @("600|draw-sidearm|#4")
+    drafted = @("500|draft|#5", "700|draw-sidearm|#5", "1500|undraft|#5")
+}
+if ($Scenario)
+{
+    $names = if ($Scenario -eq "all") { $scenarios.Keys } else { @($Scenario) }
+    foreach ($name in $names) { $Action += $scenarios[$name] }
+    if ($Ticks -le 0) { $Ticks = 12000 }
+}
 $savesDir = Join-Path $SourceRoot "Saves"
 
 if (-not $SaveName)
@@ -120,6 +144,7 @@ if (Test-Path $prefsPath)
     $doc.Load($prefsPath)
     $prefs = $doc.DocumentElement
     Set-XmlValue $doc $prefs "devMode" "True"
+    Set-XmlValue $doc $prefs "runInBackground" "True"
     Set-XmlValue $doc $prefs "fullscreen" "False"
     Set-XmlValue $doc $prefs "screenWidth" "$Width"
     Set-XmlValue $doc $prefs "screenHeight" "$Height"
@@ -170,6 +195,7 @@ $marker = @(
 )
 if ($Capture.Count -gt 0) { $marker += "capture=" + ($Capture -join ";") }
 foreach ($key in $overrides.Keys) { $marker += "set.$key=$($overrides[$key])" }
+foreach ($step in $Action) { $marker += "action=$step" }
 $marker | Set-Content (Join-Path $Root "armory-test.txt") -Encoding UTF8
 
 Write-Host "Isolated test folder: $Root" -ForegroundColor Cyan

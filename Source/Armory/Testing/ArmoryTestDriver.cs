@@ -35,6 +35,9 @@ namespace Armory.Testing
                 {
                     return;
                 }
+                // A scripted run usually sits behind other windows; without this Unity
+                // stops updating (and the game stops ticking) when it loses focus.
+                Application.runInBackground = true;
                 GameObject go = new GameObject("ArmoryTestDriver");
                 UnityEngine.Object.DontDestroyOnLoad(go);
                 ArmoryTestDriver driver = go.AddComponent<ArmoryTestDriver>();
@@ -61,6 +64,8 @@ namespace Armory.Testing
         /// <summary>Each entry is "View" or "View:Colonist".</summary>
         public readonly List<string> Captures = new List<string>();
         public readonly List<string> Problems = new List<string>();
+        /// <summary>Scenario steps, applied when the run reaches their tick offset.</summary>
+        public readonly List<ArmoryTestAction> Actions = new List<ArmoryTestAction>();
 
         public static ArmoryTestConfig Load(string path)
         {
@@ -116,6 +121,17 @@ namespace Armory.Testing
                     return;
                 case "quit":
                     Quit = !string.Equals(value, "false", StringComparison.OrdinalIgnoreCase);
+                    return;
+                case "action":
+                    ArmoryTestAction action = ArmoryTestAction.Parse(value);
+                    if (action == null)
+                    {
+                        Problems.Add("bad action (expected tick|verb|colonist[|arg]): " + value);
+                    }
+                    else
+                    {
+                        Actions.Add(action);
+                    }
                     return;
                 case "capture":
                     foreach (string part in value.Split(';'))
@@ -235,6 +251,11 @@ namespace Armory.Testing
             {
                 return;
             }
+            // RimWorld re-applies its own "run in background" preference on load.
+            if (!Application.runInBackground)
+            {
+                Application.runInBackground = true;
+            }
             if (stage == Stage.WaitQuicktest)
             {
                 if (string.IsNullOrEmpty(config.Save))
@@ -308,6 +329,24 @@ namespace Armory.Testing
                 {
                     // Letters, forced pauses or a raid may pause the game; keep going.
                     Find.TickManager.CurTimeSpeed = config.Speed;
+                }
+                for (int i = 0; i < config.Actions.Count; i++)
+                {
+                    ArmoryTestAction action = config.Actions[i];
+                    if (!action.Done && now - startTick >= action.Tick)
+                    {
+                        action.Done = true;
+                        string result = action.Apply(Find.CurrentMap);
+                        bool ok = result == null;
+                        if (!ok)
+                        {
+                            warns++;
+                        }
+                        Write(string.Format("{0}action +{1} {2} {3}{4}: {5}",
+                            ok ? "" : "WARN ACTION ", now - startTick, action.Verb, action.Colonist,
+                            string.IsNullOrEmpty(action.Argument) ? "" : " " + action.Argument,
+                            ok ? action.Outcome : result));
+                    }
                 }
                 if (now >= nextDump)
                 {
@@ -485,6 +524,8 @@ namespace Armory.Testing
                 // A loaded save may hold leftovers that need a run to be repaired; only
                 // judge the state after Armory had time to act.
                 findings.AddRange(ArmoryInvariants.CheckState(map, component.PeekSnapshot()));
+                findings.AddRange(ArmoryInvariants.CheckStuck(component.PeekSnapshot(), decisions,
+                    startTick, Find.TickManager.TicksGame));
             }
             findings.AddRange(ArmoryInvariants.CheckDecisions(decisions, startTick, ticks));
             for (int i = 0; i < findings.Count; i++)

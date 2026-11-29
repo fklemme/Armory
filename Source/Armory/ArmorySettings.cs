@@ -22,14 +22,12 @@ namespace Armory
         public int plannerIntervalTicks = 250;
         public int swapCooldownTicks = 2500;
         public int minimumAge = 3;
-        public bool equipDrafted;
         public bool respectManualEquip = true;
         public bool respectSimpleSidearms = true;
-        public bool alignSimpleSidearms = true;
         public bool manageSidearms = true;
         public bool replaceWorseSidearms = true;
         public int manualCooldownTicks = 15000;
-        public int settingsVersion = 5;
+        public bool reclaimDroppedWeapons = true;
 
         /// <summary>
         /// Hand-list limit. Zero means automatic: 15 without Simple Sidearms, 5 with it.
@@ -80,68 +78,12 @@ namespace Armory
             Scribe_Values.Look(ref plannerIntervalTicks, "plannerIntervalTicks", 250);
             Scribe_Values.Look(ref swapCooldownTicks, "swapCooldownTicks", 2500);
             Scribe_Values.Look(ref minimumAge, "minimumAge", 3);
-            Scribe_Values.Look(ref equipDrafted, "equipDrafted", false);
             Scribe_Values.Look(ref respectManualEquip, "respectManualEquip", true);
             Scribe_Values.Look(ref respectSimpleSidearms, "respectSimpleSidearms", true);
-            Scribe_Values.Look(ref alignSimpleSidearms, "alignSimpleSidearms", true);
             Scribe_Values.Look(ref manageSidearms, "manageSidearms", true);
             Scribe_Values.Look(ref replaceWorseSidearms, "replaceWorseSidearms", true);
             Scribe_Values.Look(ref manualCooldownTicks, "manualCooldownTicks", 15000);
-            Scribe_Values.Look(ref settingsVersion, "settingsVersion", 0);
-
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && settingsVersion < 1)
-            {
-                // 0.2.1 shipped with a default minimum age of 13; lower it once so
-                // existing colonies pick up the corrected child threshold.
-                if (minimumAge == 13)
-                {
-                    minimumAge = 3;
-                }
-                settingsVersion = 1;
-            }
-
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && settingsVersion < 2)
-            {
-                // 0.6.0 replaces "total desired sidearms" with one hand + one opposite-type
-                // sidearm, and makes per-type upgrades part of the default behaviour.
-                replaceWorseSidearms = true;
-                settingsVersion = 2;
-            }
-
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && settingsVersion < 3)
-            {
-                // 0.7.11 splits the old single list limit into hand and sidearm limits.
-                // The old default (25) and the common manual minimum (5) move to the
-                // new hand default of 10; explicit other values are preserved.
-                if (maxCandidates == 25 || maxCandidates == 5)
-                {
-                    maxCandidates = 10;
-                }
-                maxSidearmCandidates = 5;
-                settingsVersion = 3;
-            }
-
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && settingsVersion < 4)
-            {
-                // 0.8.0 adds range-aware scoring and variety. The field defaults are
-                // intentional for existing colonies, so no value translation is needed.
-                settingsVersion = 4;
-            }
-
-            if (Scribe.mode == LoadSaveMode.PostLoadInit && settingsVersion < 5)
-            {
-                // 0.10.1 makes the list limits automatic by default. The old defaults
-                // (hand 10, sidearm 5) become Auto; explicit other values are preserved.
-                if (maxCandidates == 10)
-                {
-                    maxCandidates = 0;
-                }
-                if (maxSidearmCandidates == 5)
-                {
-                    maxSidearmCandidates = 0;
-                }
-                settingsVersion = 5;
-            }
+            Scribe_Values.Look(ref reclaimDroppedWeapons, "reclaimDroppedWeapons", true);
         }
 
         public void DoWindowContents(Rect inRect)
@@ -180,15 +122,17 @@ namespace Armory
                 listing.Label(string.Format("Minimum colonist age: {0}  (vanilla has no weapon age gate)", minimumAge));
                 minimumAge = Mathf.RoundToInt(listing.Slider(minimumAge, 0f, 18f));
 
-                listing.CheckboxLabeled("Equip drafted colonists", ref equipDrafted);
                 listing.CheckboxLabeled("Respect manual weapon changes", ref respectManualEquip);
                 if (respectManualEquip)
                 {
-                    listing.Label(string.Format("Pause after a manual weapon change: {0}s", manualCooldownTicks / 60));
+                    listing.Label(string.Format("Pause after a manual weapon change: {0:0.#} in-game hours", manualCooldownTicks / 2500f));
                     manualCooldownTicks = Mathf.RoundToInt(listing.Slider(manualCooldownTicks, 2500f, 30000f));
                 }
 
-                listing.Label("Armory only equips weapons it can use now. It never unforbids anything automatically.");
+                listing.Label("Drafted colonists are never re-armed. A manual change means equipping a weapon from the map that Armory did not choose; Simple Sidearms switching between carried weapons is not a manual change.");
+
+                listing.CheckboxLabeled("Reclaim weapons dropped when a colonist is downed", ref reclaimDroppedWeapons);
+                listing.Label("A downed colonist drops their weapons and the game forbids them. When the colonist can act again (within one day and while the map is calm), Armory unforbids exactly those weapons so they can be picked up again. Armory never unforbids anything else.");
             }
 
             listing.GapLine();
@@ -199,14 +143,8 @@ namespace Armory
                 listing.CheckboxLabeled("Respect Simple Sidearms hand type and forced weapons",
                     ref respectSimpleSidearms);
                 listing.Label(respectSimpleSidearms
-                    ? "Armory follows the colonist's Simple Sidearms hand type, leaves forced weapons alone, and will not equip the other type while the colonist carries the hand type. Sidearms are managed separately."
+                    ? "Armory follows the colonist's Simple Sidearms hand type and leaves forced weapons alone. It also makes its chosen hand weapon Simple Sidearms' default ranged or preferred melee weapon, so both mods agree on the hand."
                     : "Armory ignores Simple Sidearms' hand type and forced states. Expect the two mods to fight over the hand weapon.");
-                if (respectSimpleSidearms)
-                {
-                    listing.CheckboxLabeled("Align Simple Sidearms hand preference with Armory",
-                        ref alignSimpleSidearms);
-                    listing.Label("Armory sets SS's default ranged weapon or preferred melee weapon to its chosen hand and remembers that hand through SS's own API. The white default dots move to the Armory hand, SS no longer pulls a sidearm back over it, and the hand loses the temporary diagonal marker. Forced weapons, prefer-unarmed and manual changes are still respected. Turning this off stops future alignment; existing SS preferences remain until you change them.");
-                }
                 listing.Label("Simple Sidearms' primary mode is per colonist. Changing the mod's default only affects newly generated colonists; use the Simple Sidearms gizmo on an existing colonist to switch that colonist to melee or by skill.");
 
                 listing.CheckboxLabeled("Manage sidearms", ref manageSidearms);
@@ -215,8 +153,8 @@ namespace Armory
                     listing.Label("Armory keeps one hand weapon, one opposite-type Sidearm 1, and an optional ranged Sidearm 2. Sidearm 2 is added only when it closes a real range gap and Simple Sidearms has room for it. Melee colonists can carry two ranged sidearms.");
                     listing.CheckboxLabeled("Upgrade sidearms when a better valid one is available",
                         ref replaceWorseSidearms);
-                    listing.Label("Armory drops duplicate and extra sidearms automatically. It keeps one usable fallback until a legal replacement is ready. Upgrades replace Sidearm 1 or Sidearm 2 in their own slot; Armory never drops one slot to fill the other. The old weapon is dropped first; if Simple Sidearms refuses the new one or the job cannot be queued, Armory queues the old weapon for pickup again, but a pickup that fails later is not tracked. Dropped weapons stay on the ground.");
-                    listing.Label("Recommended: disable Simple Sidearms' automatic re-equip in its settings so Armory can own sidearm restoration. Armory still works if Simple Sidearms restores a weapon, but it may drop an extra afterwards.");
+                    listing.Label("Armory drops duplicate and extra sidearms automatically. It keeps one usable fallback until a legal replacement is ready. Upgrades replace Sidearm 1 or Sidearm 2 in their own slot; Armory never drops one slot to fill the other. When Simple Sidearms has no free slot, the old weapon is dropped right before the colonist walks to the new one, and only while the colonist is not sleeping or busy with something that cannot be interrupted. Dropped weapons stay on the ground.");
+
                 }
             }
             else
@@ -317,7 +255,4 @@ namespace Armory
         }
     }
 }
-
-
-
 

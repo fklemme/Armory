@@ -251,6 +251,7 @@ namespace Armory
                     Snapshot.WeaponRows.Add(row);
                 }
 
+                PlanBuilder.BuildAll(Snapshot);
                 Snapshot.BuiltTick = Find.TickManager.TicksGame;
                 Snapshot.BuiltRealtime = Time.realtimeSinceStartup;
                 complete = true;

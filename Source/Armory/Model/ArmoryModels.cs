@@ -96,8 +96,8 @@ namespace Armory
         public WeaponInfo Weapon;
         public float Score;
 
-        /// <summary>Null when the pawn could pick this up right now.</summary>
-        public string Blocker;
+        /// <summary>Null when nothing cheap blocks it (path/reservation are checked by the plan).</summary>
+        public Reason Blocker;
 
         /// <summary>True when no player action can fix it (biocoded, role, bonded).</summary>
         public bool Hard;
@@ -128,7 +128,7 @@ namespace Armory
         public bool Usable = true;
 
         /// <summary>Why the carried weapon is not usable, or null.</summary>
-        public string UnusableReason;
+        public Reason UnusableReason;
     }
 
     /// <summary>
@@ -151,7 +151,7 @@ namespace Armory
         public float SlotScore;
 
         /// <summary>Null when the pawn could pick this up as a sidearm right now.</summary>
-        public string Blocker;
+        public Reason Blocker;
 
         /// <summary>
         /// True when the only reason this is not ready is Simple Sidearms' slot or
@@ -273,15 +273,6 @@ namespace Armory
         public string UnavailableReason;
 
         /// <summary>
-        /// Why automation is not acting on this pawn, or null when it may act. Shown in
-        /// the colonist list/detail so the status is never unexplained.
-        /// </summary>
-        public string AutomationNote;
-
-        /// <summary>True when the note is a permanent/hard gate (pacifist, age, downed...).</summary>
-        public bool AutomationBlocked;
-
-        /// <summary>
         /// True when the pawn's bonded persona weapon is currently equipped, so Armory
         /// must not replace the hand weapon. Backups can still be managed.
         /// </summary>
@@ -305,16 +296,9 @@ namespace Armory
 
         /// <summary>
         /// True when the equipped weapon is a sidearm rather than the logical hand weapon.
-        /// While the pawn is drafted Armory waits for Simple Sidearms to stow it; outside
-        /// combat Armory restores the planned hand.
+        /// Armory puts the hand weapon back when the colonist is not drafted.
         /// </summary>
         public bool DrawnSidearm;
-
-        /// <summary>
-        /// True when <see cref="DrawnSidearm"/> is a combat draw. Only this state makes the
-        /// planner wait; a sidearm left in hand after combat is corrected.
-        /// </summary>
-        public bool CombatSidearmDraw;
 
         public string DrawnSidearmName;
 
@@ -333,16 +317,12 @@ namespace Armory
         /// </summary>
         public bool CurrentSidearmRemembered = true;
 
+        /// <summary>Armory's intent for this colonist, built once per snapshot (see PlanBuilder).</summary>
+        public PawnPlan Plan;
+
         /// <summary>Simple Sidearms primary/forced state. Null when SS is absent or has no memory comp.</summary>
         public SimpleSidearmsAdapter.PawnState SidearmState;
 
-        /// <summary>
-        /// Best weapon the pawn already carries for Simple Sidearms' hand role.
-        /// Used as the hand upgrade baseline so Armory does not queue a downgrade SS would undo.
-        /// </summary>
-        public ThingWithComps BestCarriedPrimary;
-
-        public float BestCarriedPrimaryScore;
 
         /// <summary>The carried ranged weapon that logically fills the hand slot.</summary>
         public ThingWithComps RangedHand;
@@ -591,9 +571,7 @@ namespace Armory
                 return Current;
             }
 
-            weapon = BestCarriedPrimary;
-            score = BestCarriedPrimaryScore;
-            if (LogicalHand != null && LogicalHandScore > score)
+            if (LogicalHand != null)
             {
                 weapon = LogicalHand;
                 score = LogicalHandScore;

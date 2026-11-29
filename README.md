@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.13.0** · RimWorld **1.6** · packageId **`kruecke.armory`**
+**Version 0.14.0** · RimWorld **1.6** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -29,7 +29,7 @@ Four tabs: **Colonists**, **Weapons**, **Upgrades**, **Log**.
 | Workspace | `C:\Users\mail\Projects\Rimworld Mods\Armory` |
 | Game install | `C:\Program Files (x86)\Steam\steamapps\common\RimWorld` |
 | Junction | `...\RimWorld\Mods\Armory` → workspace |
-| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2, accurate drop-first blockers in 0.12.3, management safety and consistency pass in 0.12.4, phantom SS sidearm memory cleanup in 0.12.5, scripted save test driver in 0.13.0 |
+| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2, accurate drop-first blockers in 0.12.3, management safety and consistency pass in 0.12.4, phantom SS sidearm memory cleanup in 0.12.5, scripted save test driver in 0.13.0, plan model and correctness pass in 0.14.0 |
 
 ---
 
@@ -405,17 +405,25 @@ from settings created before 0.2.2 is migrated to `3` once.
 
 Automation is on by default. While enabled:
 
-- only weapons that can be equipped now are used; **Armory never unforbids**;
+- only weapons that can be equipped now are used; Armory never unforbids anything
+  except the weapons a colonist itself dropped when it was downed (setting
+  **Reclaim weapons dropped when downed**, on by default);
+- every colonist gets one **plan** per snapshot (`Source/Armory/Planning`): what
+  happens next in each slot, or the coded reason why not. The planner executes it
+  (one step per colonist per pass, re-checked live) and the UI shows the same plan;
 - largest upgrades first, then next-best fallback if the top choice is claimed
   or unreachable;
-- one claim per weapon instance (900 ticks), per-pawn swap cooldown;
+- one claim per weapon instance, held while the pickup job exists (plus 900
+  ticks), per-pawn swap cooldown;
 - minimum upgrade gain gate;
 - equip jobs are queued with `requestQueueing: true`, so work is not
   interrupted; a pawn with a current or queued Armory job is skipped, so a
   resting pawn cannot accumulate duplicate pickup jobs that all run later;
-- manual weapon changes pause that pawn for a configurable period;
+- a manual weapon change (equipping a weapon from the map that Armory did not
+  order) pauses that pawn for a configurable period and is logged; Simple
+  Sidearms switching between carried weapons is not a manual change;
 - skips pacifists, prisoners, slaves, downed/mental pawns, under-age pawns, and
-  drafted pawns by default;
+  drafted pawns;
 - for a bonded persona weapon, locks the hand only while the bonded weapon is
   equipped; if it is in the bag or on the ground, the hand can still be managed,
   with a warning that another weapon may trigger the persona mood penalty;
@@ -464,18 +472,12 @@ respected:
   `No useful gap`.
 
 Ranged and melee are never ranked against each other. Armory's own per-pawn
-best carried hand is the plan. SS's QuickSwitch choice remains a conservative
-baseline for hand upgrades, so a weapon SS would skip (manual use, dangerous when
-SS skips dangerous weapons, or EMP) does not inflate an upgrade. SS's pick is
-only used when it is a real, usable carried weapon (never PUAH cargo, a work
-tool or a weapon biocoded to someone else). If the reflection call fails, Armory
-logs once and uses the usable current and carried weapons. With hand alignment
-active, a different QuickSwitch pick is not protected and is treated as an extra.
+best carried hand is the hand, and Simple Sidearms' default is aligned to it.
 
 When **Respect Simple Sidearms** is on (default):
 
 - a forced weapon, forced unarmed, or prefer-unarmed state is an automation veto;
-- with **Align Simple Sidearms hand preference** on (default), Armory sets SS's
+- Armory always sets SS's
   `DefaultRangedWeapon` / `PreferredMeleeWeapon` to the Armory hand and remembers
   that hand through SS's own API. The white default dots and the equipped-first
   gizmo icon then follow the Armory Hand slot. This also clears the temporary
@@ -563,9 +565,8 @@ would still be too heavy or otherwise invalid after freeing a slot, the detail
 row shows that real blocker instead of `Upgrade, replaces current`.
 
 When extra weapons exceed the loadout, cleanup keeps the equipped hand, the
-logical hand, Sidearm 1 and the coverage-selected Sidearm 2. SS's own QuickSwitch
-pick is also kept unless hand alignment is active (then SS already prefers the
-Armory hand). If every apparent extra is protected, cleanup waits and the status
+logical hand, Sidearm 1 and the coverage-selected Sidearm 2.
+If every apparent extra is protected, cleanup waits and the status
 shows `Extra sidearms: keeper conflict` instead of forcing a replacement.
 
 Turning **Respect Simple Sidearms** off hands the hand type back to Armory's own
@@ -604,11 +605,10 @@ All settings are under **Options → Mod settings → Armory**. The page scrolls
 | Upgrade check interval | 250 ticks | 120–600 | How often Armory checks for upgrades |
 | Wait after a weapon swap | 2500 ticks (~42 s) | 600–10000 | Wait after a weapon swap, per colonist |
 | Minimum colonist age | 3 | 0–18 | Vanilla has no weapon age gate |
-| Equip drafted colonists | off | — | Queues jobs for drafted colonists |
 | Respect manual weapon changes | on | — | Pause after a player/other-mod change |
-| Pause after a manual weapon change | 15000 ticks (~250 s) | 2500–30000 | Length of that pause |
+| Pause after a manual weapon change | 6 h (15000 ticks) | 1–12 h | Length of that pause |
+| Reclaim weapons dropped when downed | on | — | Unforbid a recovered colonist's own dropped weapons (within a day, map calm) |
 | Respect Simple Sidearms | on | - | SS primary mode owns the hand type; respect forced states, logical hand and sidearm jobs |
-| Align Simple Sidearms hand preference | on | - | Set SS's default ranged / preferred melee weapon to the Armory hand and remember it through SS's API |
 | Manage sidearms | on | - | Keep an opposite-type Sidearm 1 and an optional ranged Sidearm 2; reconcile extras (Simple Sidearms only) |
 | Upgrade sidearms | on | - | Replace Sidearm 1 or Sidearm 2 when a better valid option exists |
 | Minimum upgrade gain | 10% | 0–50% | Required improvement to recommend or equip a weapon |
@@ -808,8 +808,8 @@ Full procedure, switches, pitfalls and cleanup:
   because the snapshot only sees the current map.
 - **Combat Extended** ammo state is not scored beyond its stat effects.
 - **Other mods' forced weapons** are not read. Simple Sidearms forced states are;
-  manual changes are detected heuristically and pause automation.
-- **No auto-unforbid**, by design.
+  a manual change is a hand weapon from the map that Armory did not order.
+- **No general auto-unforbid**, by design; only a downed colonist's own weapons.
 - **Dropped weapons** stay on the ground; no auto-haul yet.
 - **No raid behaviour** yet (e.g., arm everyone when a raid starts).
 - **The in-game decision list is session-only** and records hand/sidearm equips,

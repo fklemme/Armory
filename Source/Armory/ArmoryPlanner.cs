@@ -1,37 +1,49 @@
 using System.Collections.Generic;
 using Armory.Compatibility;
 using RimWorld;
-using UnityEngine;
 using Verse;
 using Verse.AI;
 
 namespace Armory
 {
     /// <summary>
-    /// Issues equip jobs for the best ready weapon per pawn. Enabled by default, rate-limited, and
-    /// deliberately conservative: no unforbidding, no breaking persona bonds, no stealing.
+    /// Executes the colonists' <see cref="PawnPlan"/>s: at most one step per colonist per
+    /// pass, each re-validated against the live game first. Also owns the state the plans
+    /// depend on (claims, cooldowns, manual pauses, failed drops), observes weapon changes
+    /// to tell manual changes from Simple Sidearms' own swaps, reclaims weapons a downed
+    /// colonist dropped, and keeps Simple Sidearms' memory consistent with the loadout.
+    /// Deliberately conservative: never steals, never bonds a persona weapon, and only
+    /// unforbids weapons a colonist itself dropped when downed.
     /// </summary>
     public static class ArmoryPlanner
     {
         private const int FailedDropMemoryTicks = 60000;
-
-        private sealed class Claim
-        {
-            public int PawnId;
-            public int ExpiresTick;
-        }
-
-        private static readonly Dictionary<int, Claim> claims = new Dictionary<int, Claim>();
-        private static readonly Dictionary<int, int> lastSwap = new Dictionary<int, int>();
-        private static readonly Dictionary<int, int> lastSidearm = new Dictionary<int, int>();
-        private static readonly Dictionary<int, int> lastKnownWeapon = new Dictionary<int, int>();
-        private static readonly Dictionary<int, int> lastIssuedWeapon = new Dictionary<int, int>();
-        private static readonly Dictionary<int, int> manualUntil = new Dictionary<int, int>();
-        private static readonly Dictionary<long, int> failedDropUntil = new Dictionary<long, int>();
+        /// <summary>A claim outlives its job by this long, covering the moment before the job starts.</summary>
+        private const int ClaimTicks = 900;
+        /// <summary>Weapons held this recently count as the colonist's own (not a manual change).</summary>
+        private const int RecentlyHeldTicks = 60000;
+        private const int ReclaimWindowTicks = 60000;
         // Remembered-but-missing SS entries must stay missing this long before Armory
         // forgets them (one in-game hour), so SS's own short retrievals can finish.
         private const int PhantomGraceTicks = 2500;
         private const int PhantomWatchGapTicks = 12000;
+
+        private sealed class Claim
+        {
+            public Pawn Pawn;
+            public int ExpiresTick;
+        }
+
+        /// <summary>What a colonist held at the previous pass.</summary>
+        private sealed class Observation
+        {
+            public int Primary;
+            public List<ThingWithComps> Held = new List<ThingWithComps>();
+            public readonly Dictionary<int, int> RecentlyHeld = new Dictionary<int, int>();
+            public bool Downed;
+            public List<ThingWithComps> LostWhenDowned;
+            public int LostTick;
+        }
 
         private struct PhantomWatch
         {
@@ -39,6 +51,15 @@ namespace Armory
             public int Last;
         }
 
+        private static readonly Dictionary<int, Claim> claims = new Dictionary<int, Claim>();
+        private static readonly Dictionary<int, int> lastSwap = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> lastSidearm = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> lastIssuedWeapon = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> lastIssuedTick = new Dictionary<int, int>();
+        private static readonly Dictionary<int, int> manualUntil = new Dictionary<int, int>();
+        private static readonly Dictionary<long, int> failedDropUntil = new Dictionary<long, int>();
+        private static readonly Dictionary<int, Observation> observations =
+            new Dictionary<int, Observation>();
         private static readonly Dictionary<int, PhantomWatch> phantomWatch =
             new Dictionary<int, PhantomWatch>();
         private static int lastPruneTick = -1;
@@ -50,10 +71,11 @@ namespace Armory
             claims.Clear();
             lastSwap.Clear();
             lastSidearm.Clear();
-            lastKnownWeapon.Clear();
             lastIssuedWeapon.Clear();
+            lastIssuedTick.Clear();
             manualUntil.Clear();
             failedDropUntil.Clear();
+            observations.Clear();
             phantomWatch.Clear();
             lastPruneTick = -1;
             equipSecondaryDef = null;
@@ -63,24 +85,19 @@ namespace Armory
         public static void Run(Map map)
         {
             ArmorySettings settings = ArmoryMod.Settings;
-            if (settings == null || !settings.autoEquipEnabled || !ArmoryMod.AutomationActive)
+            if (settings == null || !ArmoryMod.AutomationActive || map == null)
             {
                 return;
             }
-            if (map == null)
-            {
-                return;
-            }
-
             ArmoryMapComponent component = map.GetComponent<ArmoryMapComponent>();
             if (component == null)
             {
                 return;
             }
-            // Plan from the published snapshot. A refresh is requested after the pass;
-            // requesting it first would make every due pass skip itself. Staleness is
-            // handled per pawn: a pawn Armory acted on after this snapshot started is
-            // skipped until a snapshot that observed the result is published.
+            // Execute the published snapshot's plans. A refresh is requested after the
+            // pass; requesting it first would make every due pass skip itself. A pawn
+            // Armory acted on after this snapshot started is skipped until a snapshot
+            // that observed the result is published.
             ArmorySnapshot snapshot = component.PeekSnapshot();
             if (snapshot == null)
             {
@@ -96,14 +113,53 @@ namespace Armory
             }
         }
 
+        private static void RunWithSnapshot(Map map, ArmorySnapshot snapshot, ArmorySettings settings)
+        {
+            int now = Find.TickManager.TicksGame;
+            Prune(now);
+
+            List<Pawn> colonists = map.mapPawns.FreeColonistsSpawned;
+            for (int i = 0; i < colonists.Count; i++)
+            {
+                Observe(colonists[i], settings, now);
+                TryReclaimDroppedWeapons(colonists[i], settings, now);
+            }
+
+            List<PawnAnalysis> order = PlanBuilder.PlanningOrder(snapshot.Pawns);
+            for (int i = 0; i < order.Count; i++)
+            {
+                PawnAnalysis analysis = order[i];
+                Pawn pawn = analysis.Pawn;
+                // A plan built while the colonist was on hold, or before its weapons changed
+                // (a pickup finished, SS swapped), describes a world that no longer exists.
+                if (analysis.Plan == null || analysis.Plan.Hold != null || LoadoutChanged(analysis) ||
+                    GetHardBlock(pawn, map, settings) != null ||
+                    IsStaleForPawn(pawn, snapshot))
+                {
+                    continue;
+                }
+                if (settings.respectSimpleSidearms && analysis.SidearmState != null &&
+                    analysis.SidearmState.AutomationVeto)
+                {
+                    // Simple Sidearms forced weapon/unarmed: that is the player's decision.
+                    continue;
+                }
+                if (settings.respectManualEquip && IsManualPauseActive(pawn, now))
+                {
+                    continue;
+                }
+                ExecutePawn(analysis, settings, now);
+            }
+        }
+
         /// <summary>
         /// True when this snapshot was started before Armory's latest action for the
-        /// pawn, so its analysis may not reflect that drop/equip/memory change.
+        /// pawn, so its plan may not reflect that drop/equip/memory change.
         /// </summary>
         private static bool IsStaleForPawn(Pawn pawn, ArmorySnapshot snapshot)
         {
-            int tick;
             int last = -999999;
+            int tick;
             if (lastSwap.TryGetValue(pawn.thingIDNumber, out tick) && tick > last)
             {
                 last = tick;
@@ -115,529 +171,447 @@ namespace Armory
             return last >= snapshot.StartedTick;
         }
 
-        private static void RunWithSnapshot(Map map, ArmorySnapshot snapshot,
-            ArmorySettings settings)
+        /// <summary>
+        /// True when the colonist's combat weapons (equipped and carried, without hauling
+        /// cargo and tools) differ from what the snapshot saw.
+        /// </summary>
+        private static bool LoadoutChanged(PawnAnalysis analysis)
         {
-            int now = Find.TickManager.TicksGame;
-            Prune(now);
-
-            List<PawnAnalysis> order = new List<PawnAnalysis>(snapshot.Pawns);
-            order.Sort((a, b) => b.TopReadyDeltaPct.CompareTo(a.TopReadyDeltaPct));
-            Dictionary<int, bool> queuedPrimaryRanged = new Dictionary<int, bool>();
-            Dictionary<ThingDef, int> plannedHandDefs = new Dictionary<ThingDef, int>();
-            float variety = settings.varietyStrength;
-
-            for (int i = 0; i < order.Count; i++)
+            Pawn pawn = analysis.Pawn;
+            if (pawn == null || pawn.equipment == null)
             {
-                PawnAnalysis analysis = order[i];
-                Pawn pawn = analysis.Pawn;
-
-                if (!CanManage(pawn, map, settings) || IsStaleForPawn(pawn, snapshot))
+                return true;
+            }
+            int live = 0;
+            if (IsLoadoutWeapon(pawn.equipment.Primary))
+            {
+                if (!analysis.CarriedWeapons.Contains(pawn.equipment.Primary))
                 {
-                    continue;
+                    return true;
                 }
-                if (settings.respectSimpleSidearms && analysis.SidearmState != null &&
-                    analysis.SidearmState.AutomationVeto)
+                live++;
+            }
+            if (pawn.inventory != null && pawn.inventory.innerContainer != null)
+            {
+                HashSet<Thing> hauled = PickUpAndHaulAdapter.GetHauledItems(pawn);
+                for (int i = 0; i < pawn.inventory.innerContainer.Count; i++)
                 {
-                    // Simple Sidearms forced weapon/unarmed: that is the player's decision.
-                    continue;
-                }
-                if (analysis.DrawnSidearm && analysis.CombatSidearmDraw)
-                {
-                    // Do not let Simple Sidearms' combat draw register as a manual weapon
-                    // change, and leave the draw alone so a hand swap cannot drop it.
-                    // Outside combat the left-over sidearm is restored below.
-                    lastKnownWeapon[pawn.thingIDNumber] = CurrentWeaponId(pawn);
-                    // Do not erase a pre-existing manual pause merely because SS drew
-                    // a sidearm during combat.
-                    continue;
-                }
-                if (settings.respectManualEquip && IsManualOverride(pawn, settings, now))
-                {
-                    continue;
-                }
-                if (now - LastSwap(pawn, now) < settings.swapCooldownTicks)
-                {
-                    continue;
-                }
-                if (analysis.HandLocked)
-                {
-                    // The bonded persona weapon is in hand. Keep SS's preference on that
-                    // same weapon when possible, but do not replace the hand.
-                    if (settings.respectSimpleSidearms && settings.alignSimpleSidearms &&
-                        !pawn.Drafted && analysis.SidearmState != null)
-                    {
-                        TryAlignSimpleSidearmsHand(analysis, now, settings, analysis.Current);
-                    }
-                    continue;
-                }
-                bool handAligned = false;
-                if (settings.respectSimpleSidearms && settings.alignSimpleSidearms &&
-                    !pawn.Drafted && analysis.SidearmState != null)
-                {
-                    handAligned = TryAlignSimpleSidearmsHand(analysis, now, settings);
-                }
-                bool restoreFromSidearm = settings.manageSidearms ||
-                    (settings.respectSimpleSidearms && settings.alignSimpleSidearms);
-                if (analysis.DrawnSidearm && restoreFromSidearm &&
-                    TryRestoreHandFromSidearm(analysis, now, handAligned))
-                {
-                    continue;
-                }
-                if (analysis.DrawnSidearm)
-                {
-                    // Restoration can be deliberately deferred or fail. Never fall
-                    // through to a vanilla Equip job against the drawn sidearm.
-                    continue;
-                }
-
-                float baselineScore = analysis.HandBaselineScore;
-                float minimumScore = baselineScore > 0.01f
-                    ? baselineScore * (1f + settings.upgradeThreshold)
-                    : 0.01f;
-
-                List<Candidate> choices = new List<Candidate>(analysis.Ranked);
-                choices.Sort((a, b) =>
-                    EffectiveHandScore(b, plannedHandDefs, variety).CompareTo(
-                        EffectiveHandScore(a, plannedHandDefs, variety)));
-
-                for (int c = 0; c < choices.Count; c++)
-                {
-                    Candidate candidate = choices[c];
-                    if (!candidate.Ready)
+                    ThingWithComps thing = pawn.inventory.innerContainer[i] as ThingWithComps;
+                    if (!IsLoadoutWeapon(thing) || hauled != null && hauled.Contains(thing))
                     {
                         continue;
                     }
-                    float effectiveScore = EffectiveHandScore(candidate, plannedHandDefs, variety);
-                    if (effectiveScore <= minimumScore)
+                    if (!analysis.CarriedWeapons.Contains(thing))
                     {
-                        break;
+                        return true;
                     }
-
-                    ThingWithComps weapon = candidate.Weapon.Thing;
-                    if (weapon == null || !weapon.Spawned || weapon.Map != map)
-                    {
-                        continue;
-                    }
-
-                    Claim claim;
-                    if (claims.TryGetValue(weapon.thingIDNumber, out claim) &&
-                        claim.PawnId != pawn.thingIDNumber &&
-                        claim.ExpiresTick > now)
-                    {
-                        continue;
-                    }
-
-                    string reason;
-                    bool hard;
-                    if (!Eligibility.Check(pawn, weapon, true, out reason, out hard))
-                    {
-                        continue;
-                    }
-
-                    Job job = JobMaker.MakeJob(JobDefOf.Equip, weapon);
-                    if (!pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, true))
-                    {
-                        if (settings.debugLogging)
-                        {
-                            Log.Warning("[Armory] " + pawn.LabelShort + " rejected an Equip job for " + weapon.LabelCap);
-                        }
-                        continue;
-                    }
-
-                    lastSwap[pawn.thingIDNumber] = now;
-                    lastIssuedWeapon[pawn.thingIDNumber] = weapon.thingIDNumber;
-                    queuedPrimaryRanged[pawn.thingIDNumber] = weapon.def.IsRangedWeapon;
-                    claims[weapon.thingIDNumber] = new Claim
-                    {
-                        PawnId = pawn.thingIDNumber,
-                        ExpiresTick = now + 900
-                    };
-
-                    string detail;
-                    if (baselineScore <= 0.01f)
-                    {
-                        if (analysis.Current == null)
-                        {
-                            detail = "No hand weapon equipped";
-                        }
-                        else if (analysis.HandTypeMismatch && analysis.RoleIsRanged.HasValue)
-                        {
-                            string from = analysis.Current.def != null && analysis.Current.def.IsMeleeWeapon
-                                ? "melee"
-                                : "ranged";
-                            string to = analysis.RoleIsRanged.Value ? "ranged" : "melee";
-                            detail = "Switching hand type from " + from + " to " + to;
-                        }
-                        else if (analysis.HasRole)
-                        {
-                            // The pawn holds the other type (SS has not switched yet).
-                            detail = analysis.RoleIsRanged.Value
-                                ? "No ranged hand weapon equipped"
-                                : "No melee hand weapon equipped";
-                        }
-                        else
-                        {
-                            detail = "No hand weapon equipped";
-                        }
-                    }
-                    else
-                    {
-                        ThingWithComps baselineWeapon = analysis.HandBaselineWeapon;
-                        string baselineLabel = baselineWeapon == null
-                            ? "unarmed"
-                            : baselineWeapon.LabelCap;
-                        bool carried = baselineWeapon != null && baselineWeapon != analysis.Current;
-                        detail = string.Format("{0}% better than {1}{2}",
-                            Mathf.RoundToInt((candidate.Score / baselineScore - 1f) * 100f),
-                            carried ? "carried " : "equipped ",
-                            baselineLabel);
-                    }
-                    ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.EquipHand, detail);
-                    int assignedCount;
-                    plannedHandDefs.TryGetValue(weapon.def, out assignedCount);
-                    plannedHandDefs[weapon.def] = assignedCount + 1;
-
-                    if (settings.debugLogging)
-                    {
-                        Log.Message(string.Format("[Armory] queued {0} for {1} ({2})",
-                            weapon.LabelCap, pawn.LabelShort, detail));
-                    }
-                    break;
+                    live++;
                 }
             }
-
-            if (settings.manageSidearms && SimpleSidearmsAdapter.CanCheckSidearms)
-            {
-                RunSidearms(map, snapshot, settings, now, queuedPrimaryRanged);
-            }
+            return live != analysis.CarriedWeapons.Count;
         }
 
-        /// <summary>
-        /// Reconciles the carried Sidearm 1 and Sidearm 2 slots. Extras are dropped,
-        /// missing slots are filled, and worse sidearms are replaced only after the
-        /// replacement passes Simple Sidearms' rules. One action per pawn per pass keeps
-        /// the state machine simple and lets the next scan verify the result.
-        /// </summary>
-        private static void RunSidearms(Map map, ArmorySnapshot snapshot, ArmorySettings settings,
-            int now, Dictionary<int, bool> queuedPrimaryRanged)
+        private static bool IsLoadoutWeapon(ThingWithComps weapon)
         {
-            JobDef jobDef = GetEquipSecondaryJobDef();
-            if (jobDef == null)
+            return weapon != null && weapon.def != null && WeaponFilter.IsWeaponDef(weapon.def) &&
+                   !Eligibility.IsWorkTool(weapon.def) &&
+                   (weapon.def.IsRangedWeapon || weapon.def.IsMeleeWeapon);
+        }
+
+        private static void ExecutePawn(PawnAnalysis analysis, ArmorySettings settings, int now)
+        {
+            Pawn pawn = analysis.Pawn;
+            bool handCooldown = now - LastSwap(pawn, now) < settings.swapCooldownTicks;
+            bool sidearmCooldown = now - LastSidearm(pawn, now) < settings.swapCooldownTicks;
+
+            // Keep Simple Sidearms' default ranged / preferred melee weapon on the Armory
+            // hand, so SS's own switching and the gizmo's default dots agree with Armory.
+            if (!handCooldown && settings.respectSimpleSidearms && analysis.SidearmState != null)
+            {
+                TryAlignSimpleSidearmsHand(analysis, now,
+                    analysis.HandLocked ? analysis.Current : analysis.LogicalHand);
+            }
+
+            // Simple Sidearms memory upkeep. One mutation per pass; the next snapshot verifies it.
+            if (!sidearmCooldown && settings.manageSidearms && analysis.HasRole &&
+                analysis.SidearmState != null && !analysis.DrawnSidearm &&
+                SimpleSidearmsAdapter.CanCheckSidearms &&
+                (CleanStaleSidearms(analysis, now) || ForgetPhantomSidearms(analysis, now) ||
+                 RepairSidearmMemory(analysis, now, settings)))
             {
                 return;
             }
 
-            for (int i = 0; i < snapshot.Pawns.Count; i++)
+            List<PlanStep> steps = analysis.Plan.Steps;
+            for (int i = 0; i < steps.Count; i++)
             {
-                PawnAnalysis analysis = snapshot.Pawns[i];
-                Pawn pawn = analysis.Pawn;
+                PlanStep step = steps[i];
+                if (step.IsHandStep ? handCooldown : sidearmCooldown)
+                {
+                    continue;
+                }
+                // Executed or refused by a live check: either way the next snapshot replans.
+                Execute(analysis, step, settings, now);
+                return;
+            }
+        }
 
-                if (!CanManage(pawn, map, settings) || !analysis.HasRole ||
-                    analysis.SidearmState == null || IsStaleForPawn(pawn, snapshot))
-                {
-                    continue;
-                }
-                if (settings.respectSimpleSidearms && analysis.SidearmState.AutomationVeto)
-                {
-                    continue;
-                }
-                if (settings.respectManualEquip && IsManualPauseActive(pawn, now))
-                {
-                    continue;
-                }
-                if (analysis.DrawnSidearm)
-                {
-                    // A sidearm is in hand. Let the hand pass restore it outside combat;
-                    // do not clear a manual pause there. Only a combat draw is SS-owned.
-                    // A combat draw is SS-owned, but it must not clear an older
-                    // manual pause.
-                    continue;
-                }
+        private static bool Execute(PawnAnalysis analysis, PlanStep step, ArmorySettings settings,
+            int now)
+        {
+            Pawn pawn = analysis.Pawn;
+            switch (step.Action)
+            {
+                case PlanAction.RestoreHand:
+                    return ExecuteRestoreHand(pawn, step, now);
+                case PlanAction.EquipHand:
+                    return ExecuteEquipHand(pawn, step, settings, now);
+                case PlanAction.DropSidearm:
+                    return TryDropSidearmThing(pawn, step.Drop, now, step.Kind, step.Detail);
+                case PlanAction.AddSidearm:
+                    return ExecuteAddSidearm(pawn, step, now);
+                case PlanAction.UpgradeSidearm:
+                    // With a free SS slot the new weapon is simply added; the old one becomes
+                    // an extra and is dropped on a later pass, so the slot is never empty.
+                    return step.DropFirst
+                        ? ExecuteDropFirstUpgrade(pawn, step, now)
+                        : ExecuteAddSidearm(pawn, step, now);
+                default:
+                    return false;
+            }
+        }
 
-                if (now - LastSidearm(pawn, now) < settings.swapCooldownTicks)
-                {
-                    continue;
-                }
+        private static bool ExecuteRestoreHand(Pawn pawn, PlanStep step, int now)
+        {
+            ThingWithComps hand = step.Target;
+            if (pawn.Drafted || hand == null || hand.Destroyed ||
+                !SimpleSidearmsAdapter.EquipFromInventory(pawn, hand))
+            {
+                return false;
+            }
+            lastSwap[pawn.thingIDNumber] = now;
+            Issued(pawn, hand, now);
+            ArmoryGameComponent.Record(now, pawn, hand, step.Kind, step.Detail);
+            DebugLog("restored {0} as {1}'s hand", hand, pawn);
+            return true;
+        }
 
-                // SS can remember items Armory does not classify as weapons (for
-                // example a drug with an equippable melee verb from another mod).
-                // One mutation per pass; the next fresh snapshot verifies the result.
-                if (CleanStaleSidearms(analysis, now) ||
-                    ForgetPhantomSidearms(analysis, now) ||
-                    RepairSidearmMemory(analysis, now, settings))
-                {
-                    continue;
-                }
+        private static bool ExecuteEquipHand(Pawn pawn, PlanStep step, ArmorySettings settings, int now)
+        {
+            ThingWithComps weapon = step.Target;
+            Reason reason;
+            bool hard;
+            if (weapon == null || !weapon.Spawned || weapon.Map != pawn.Map ||
+                ClaimantOf(weapon, pawn, now) != null ||
+                !Eligibility.Check(pawn, weapon, true, out reason, out hard))
+            {
+                return false;
+            }
+            Job job = JobMaker.MakeJob(JobDefOf.Equip, weapon);
+            if (!pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, true))
+            {
+                DebugLog("{1} rejected an Equip job for {0}", weapon, pawn);
+                return false;
+            }
+            lastSwap[pawn.thingIDNumber] = now;
+            Issued(pawn, weapon, now);
+            ClaimFor(weapon, pawn, now);
+            ArmoryGameComponent.Record(now, pawn, weapon, step.Kind, step.Detail);
+            DebugLog("queued {0} for {1}", weapon, pawn);
+            ForgetSupersededMemory(pawn, weapon, now);
+            return true;
+        }
 
-                bool roleRanged = analysis.RoleIsRanged.Value;
-                if (analysis.Current == null && !queuedPrimaryRanged.ContainsKey(pawn.thingIDNumber))
+        private static bool ExecuteAddSidearm(Pawn pawn, PlanStep step, int now)
+        {
+            JobDef jobDef = GetEquipSecondaryJobDef();
+            ThingWithComps weapon = step.Target;
+            if (jobDef == null || PlanBuilder.CanQueueSidearm(pawn, weapon, now, null) != null)
+            {
+                return false;
+            }
+            Job job = JobMaker.MakeJob(jobDef, weapon);
+            if (!pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, true))
+            {
+                DebugLog("{1} rejected an EquipSecondary job for {0}", weapon, pawn);
+                return false;
+            }
+            lastSidearm[pawn.thingIDNumber] = now;
+            ClaimFor(weapon, pawn, now);
+            ArmoryGameComponent.Record(now, pawn, weapon, step.Kind, step.Detail);
+            DebugLog("queued sidearm {0} for {1}", weapon, pawn);
+            ForgetSupersededMemory(pawn, weapon, now);
+            return true;
+        }
+
+        /// <summary>
+        /// Simple Sidearms has no free slot, so the old sidearm must go first. To avoid a
+        /// long empty slot, this only happens when the colonist can start the pickup right
+        /// away; the pickup interrupts the current casual job instead of waiting in the queue.
+        /// </summary>
+        private static bool ExecuteDropFirstUpgrade(Pawn pawn, PlanStep step, int now)
+        {
+            JobDef jobDef = GetEquipSecondaryJobDef();
+            ThingWithComps weapon = step.Target;
+            ThingWithComps current = step.Drop;
+            long key = FailedDropKey(pawn, weapon);
+            int until;
+            if (jobDef == null || current == null || !CanInterruptNow(pawn) ||
+                failedDropUntil.TryGetValue(key, out until) && until > now ||
+                PlanBuilder.CanReplaceWithSidearm(pawn, weapon, now, null) != null)
+            {
+                return false;
+            }
+            if (!TryDropSidearmThing(pawn, current, now, DecisionKind.DropBackup,
+                    "Replaced by " + weapon.LabelCap.StripTags()))
+            {
+                failedDropUntil[key] = now + FailedDropMemoryTicks;
+                return false;
+            }
+
+            Reason postReason;
+            bool postHard;
+            if (!Eligibility.CheckSidearmRules(pawn, weapon, out postReason, out postHard))
+            {
+                failedDropUntil[key] = now + FailedDropMemoryTicks;
+                QueuePickup(pawn, current, jobDef, now);
+                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.SkipUpgrade,
+                    "Simple Sidearms refused it after the drop: " + postReason);
+                return true;
+            }
+
+            Job job = JobMaker.MakeJob(jobDef, weapon);
+            if (!pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, false))
+            {
+                failedDropUntil[key] = now + FailedDropMemoryTicks;
+                if (QueuePickup(pawn, current, jobDef, now))
                 {
-                    // Sidearms complement a hand weapon; do not use them to arm an
-                    // unarmed pawn.
+                    ArmoryGameComponent.Record(now, pawn, current, DecisionKind.RestoreBackup,
+                        "Upgrade job could not be started");
+                }
+                return true;
+            }
+            lastSidearm[pawn.thingIDNumber] = now;
+            ClaimFor(weapon, pawn, now);
+            ArmoryGameComponent.Record(now, pawn, weapon, step.Kind, step.Detail);
+            return true;
+        }
+
+        /// <summary>
+        /// True when an ordered job may replace the current one now: not asleep, not in bed,
+        /// not a player-forced job and not a job the game marks as not casually interruptible.
+        /// </summary>
+        private static bool CanInterruptNow(Pawn pawn)
+        {
+            Job current = pawn.CurJob;
+            if (current == null)
+            {
+                return true;
+            }
+            if (pawn.jobs.curDriver != null && pawn.jobs.curDriver.asleep)
+            {
+                return false;
+            }
+            return !current.playerForced && current.def.casualInterruptible && !pawn.InBed();
+        }
+
+        private static bool QueuePickup(Pawn pawn, ThingWithComps weapon, JobDef jobDef, int now)
+        {
+            if (weapon == null || weapon.Destroyed || !weapon.Spawned)
+            {
+                return false;
+            }
+            if (!pawn.jobs.TryTakeOrderedJob(JobMaker.MakeJob(jobDef, weapon), JobTag.Misc, true))
+            {
+                Log.Warning("[Armory] " + pawn.LabelShort + " could not pick up " + weapon.LabelCap +
+                            " again after a failed upgrade");
+                return false;
+            }
+            lastSidearm[pawn.thingIDNumber] = now;
+            ClaimFor(weapon, pawn, now);
+            return true;
+        }
+
+        /// <summary>
+        /// After Armory filled a slot with a different weapon, SS may still remember a lost
+        /// weapon of the same kind and would fetch it later, creating an extra. Forget it,
+        /// unless its item is still available on the map (then SS or Armory can still use it).
+        /// </summary>
+        private static void ForgetSupersededMemory(Pawn pawn, ThingWithComps added, int now)
+        {
+            if (!SimpleSidearmsAdapter.CanForgetSidearmMemory || added == null || added.def == null)
+            {
+                return;
+            }
+            List<SimpleSidearmsAdapter.MissingMemory> missing =
+                SimpleSidearmsAdapter.GetMissingRememberedWeapons(pawn);
+            for (int i = 0; i < missing.Count; i++)
+            {
+                SimpleSidearmsAdapter.MissingMemory entry = missing[i];
+                if (entry.Def.IsMeleeWeapon != added.def.IsMeleeWeapon ||
+                    entry.Def == added.def && entry.Stuff == added.Stuff ||
+                    PlanBuilder.IsAvailableOnMap(pawn, entry.Def, entry.Stuff))
+                {
                     continue;
                 }
-                if (analysis.Current != null && analysis.Current.def != null)
+                if (SimpleSidearmsAdapter.ForgetRememberedPair(pawn, entry.Def, entry.Stuff))
                 {
-                    bool currentRanged = analysis.Current.def.IsRangedWeapon;
-                    if (currentRanged != roleRanged)
+                    ArmoryGameComponent.Record(now, pawn, entry.Label,
+                        DecisionKind.ForgetSidearmMemory,
+                        "Replaced by " + added.LabelCap.StripTags() + "; the old one is gone");
+                }
+                return;
+            }
+        }
+
+        // ---- observation: manual changes and weapons lost when downed ------------------
+
+        /// <summary>
+        /// Compares what the colonist holds with the previous pass. A new hand weapon is a
+        /// manual change only when it comes from the map and Armory did not order it;
+        /// Simple Sidearms switching between carried weapons (combat draws, recovery after
+        /// a downing, the gizmo) is not. Runs for drafted colonists too, so an equip order
+        /// during a fight is still recognised.
+        /// </summary>
+        private static void Observe(Pawn pawn, ArmorySettings settings, int now)
+        {
+            if (pawn == null || pawn.equipment == null)
+            {
+                return;
+            }
+            int pawnId = pawn.thingIDNumber;
+            ThingWithComps primary = pawn.equipment.Primary;
+            int primaryId = primary == null ? 0 : primary.thingIDNumber;
+            List<ThingWithComps> held = HeldWeapons(pawn);
+
+            Observation observation;
+            if (!observations.TryGetValue(pawnId, out observation))
+            {
+                observation = new Observation { Primary = primaryId, Held = held };
+                MarkHeld(observation, held, now);
+                observations[pawnId] = observation;
+                return;
+            }
+
+            if (pawn.Downed)
+            {
+                if (!observation.Downed)
+                {
+                    observation.Downed = true;
+                    List<ThingWithComps> lost = new List<ThingWithComps>();
+                    for (int i = 0; i < observation.Held.Count; i++)
                     {
-                        // Wait until SS has actually switched the pawn to the role type.
-                        continue;
-                    }
-                }
-                if (analysis.Current == null)
-                {
-                    continue;
-                }
-
-                ThingWithComps unusable = FindUnusableSidearm(analysis, roleRanged);
-                if (unusable != null)
-                {
-                    if (TryDropSidearmThing(pawn, unusable, now, DecisionKind.DropExtraSidearm,
-                            "Unusable sidearm"))
-                    {
-                        continue;
-                    }
-                }
-
-                int meleeCount = analysis.CountCarried(false);
-                int rangedCount = analysis.CountCarried(true);
-                int extraMelee = Mathf.Max(0, meleeCount - 1);
-                int extraRanged = Mathf.Max(0, rangedCount - 2);
-
-                if (extraMelee > 0)
-                {
-                    ThingWithComps extra = FindWorstExtra(analysis, true, roleRanged);
-                    if (extra != null)
-                    {
-                        TryDropSidearmThing(pawn, extra, now, DecisionKind.DropExtraSidearm,
-                            "Extra melee weapon");
-                    }
-                    // If every apparent extra is protected, defer cleanup rather than
-                    // forcing a drop-first upgrade against the same full loadout.
-                    continue;
-                }
-                if (extraRanged > 0)
-                {
-                    ThingWithComps extra = FindWorstExtra(analysis, false, roleRanged);
-                    if (extra != null)
-                    {
-                        TryDropSidearmThing(pawn, extra, now, DecisionKind.DropExtraSidearm,
-                            "Extra ranged sidearm");
-                    }
-                    continue;
-                }
-
-                bool hasSidearmOne = analysis.BestCarriedBackup != null;
-                bool hasSidearmTwo = analysis.BestCarriedSidearmTwo != null;
-
-                if (!hasSidearmOne)
-                {
-                    SidearmCandidate add = FindSidearmOneAdd(analysis, now);
-                    if (add != null)
-                    {
-                        EquipNewSidearm(pawn, add, now, jobDef, WeaponSlot.Sidearm1);
-                    }
-                    continue;
-                }
-
-                if (settings.replaceWorseSidearms && SimpleSidearmsAdapter.CanDropSidearms)
-                {
-                    SidearmCandidate upgrade = FindSidearmOneUpgrade(analysis, settings, now);
-                    if (upgrade != null &&
-                        UpgradeSidearm(pawn, analysis, upgrade, analysis.BestCarriedBackup,
-                            now, jobDef, WeaponSlot.Sidearm1))
-                    {
-                        continue;
-                    }
-                }
-
-                if (hasSidearmTwo &&
-                    !analysis.IsCarriedSidearmTwoUseful(settings.upgradeThreshold))
-                {
-                    // The hand or Sidearm 1 changed since this weapon was added and it no
-                    // longer closes a range gap. Try a useful replacement before dropping,
-                    // then remove the stale weapon so it stops occupying the SS slot.
-                    if (settings.replaceWorseSidearms && SimpleSidearmsAdapter.CanDropSidearms)
-                    {
-                        SidearmCandidate upgrade = FindSidearmTwoUpgrade(analysis, settings, now);
-                        if (upgrade != null &&
-                            UpgradeSidearm(pawn, analysis, upgrade, analysis.BestCarriedSidearmTwo,
-                                now, jobDef, WeaponSlot.Sidearm2))
+                        if (!held.Contains(observation.Held[i]))
                         {
-                            continue;
+                            lost.Add(observation.Held[i]);
                         }
                     }
-                    if (analysis.BestCarriedSidearmTwo != analysis.Current &&
-                        TryDropSidearmThing(pawn, analysis.BestCarriedSidearmTwo, now,
-                            DecisionKind.DropExtraSidearm,
-                            "Sidearm 2 no longer fills a range gap"))
-                    {
-                        continue;
-                    }
+                    observation.LostWhenDowned = lost.Count == 0 ? null : lost;
+                    observation.LostTick = now;
                 }
-
-                if (!hasSidearmTwo)
+            }
+            else
+            {
+                observation.Downed = false;
+                if (primary != null && primaryId != observation.Primary)
                 {
-                    SidearmCandidate add = FindSidearmTwoAdd(analysis, settings, now);
-                    if (add != null)
+                    int issued;
+                    bool ours = lastIssuedWeapon.TryGetValue(pawnId, out issued) && issued == primaryId;
+                    if (ours)
                     {
-                        EquipNewSidearm(pawn, add, now, jobDef, WeaponSlot.Sidearm2);
+                        manualUntil.Remove(pawnId);
+                        lastIssuedWeapon.Remove(pawnId);
+                        lastIssuedTick.Remove(pawnId);
                     }
-                    continue;
-                }
-
-                if (settings.replaceWorseSidearms && SimpleSidearmsAdapter.CanDropSidearms)
-                {
-                    SidearmCandidate upgrade = FindSidearmTwoUpgrade(analysis, settings, now);
-                    if (upgrade != null &&
-                        UpgradeSidearm(pawn, analysis, upgrade, analysis.BestCarriedSidearmTwo,
-                            now, jobDef, WeaponSlot.Sidearm2))
+                    else if (settings.respectManualEquip &&
+                             !WasRecentlyHeld(observation, primaryId, now))
                     {
-                        continue;
+                        manualUntil[pawnId] = now + settings.manualCooldownTicks;
+                        ArmoryGameComponent.Record(now, pawn, primary, DecisionKind.ManualPause,
+                            string.Format("Equipped without Armory; pausing {0:0.#} h",
+                                settings.manualCooldownTicks / 2500f));
                     }
                 }
             }
+            observation.Primary = primaryId;
+            observation.Held = held;
+            MarkHeld(observation, held, now);
+        }
+
+        private static List<ThingWithComps> HeldWeapons(Pawn pawn)
+        {
+            List<ThingWithComps> held = new List<ThingWithComps>();
+            if (pawn.equipment.Primary != null)
+            {
+                held.Add(pawn.equipment.Primary);
+            }
+            if (pawn.inventory != null && pawn.inventory.innerContainer != null)
+            {
+                for (int i = 0; i < pawn.inventory.innerContainer.Count; i++)
+                {
+                    ThingWithComps thing = pawn.inventory.innerContainer[i] as ThingWithComps;
+                    if (thing != null && thing.def != null && thing.def.IsWeapon)
+                    {
+                        held.Add(thing);
+                    }
+                }
+            }
+            return held;
+        }
+
+        private static void MarkHeld(Observation observation, List<ThingWithComps> held, int now)
+        {
+            for (int i = 0; i < held.Count; i++)
+            {
+                observation.RecentlyHeld[held[i].thingIDNumber] = now;
+            }
+        }
+
+        private static bool WasRecentlyHeld(Observation observation, int thingId, int now)
+        {
+            int tick;
+            return observation.RecentlyHeld.TryGetValue(thingId, out tick) &&
+                   now - tick <= RecentlyHeldTicks;
         }
 
         /// <summary>
-        /// Makes Armory's chosen hand also Simple Sidearms' default ranged / preferred
-        /// melee weapon, and remembers it through SS's own API. This keeps the white default
-        /// dots and SS's automatic hand restoration on the same weapon Armory displays.
+        /// A downed colonist drops its weapons and the game forbids them, so neither SS nor
+        /// Armory would pick them up again. Once the colonist can act and the map is calm,
+        /// unforbid exactly those weapons (if still lying on this map).
         /// </summary>
-        private static bool TryAlignSimpleSidearmsHand(PawnAnalysis analysis, int now,
-            ArmorySettings settings, ThingWithComps hand = null)
+        private static void TryReclaimDroppedWeapons(Pawn pawn, ArmorySettings settings, int now)
         {
-            if (settings == null || !settings.alignSimpleSidearms ||
-                !SimpleSidearmsAdapter.CanAlignHand)
+            Observation observation;
+            if (pawn == null || !observations.TryGetValue(pawn.thingIDNumber, out observation) ||
+                observation.LostWhenDowned == null)
             {
-                return false;
+                return;
             }
-            Pawn pawn = analysis.Pawn;
-            hand = hand ?? analysis.LogicalHand;
-            if (pawn == null || pawn.Drafted || hand == null || hand.def == null ||
-                !analysis.IsHandType(hand.def) || Eligibility.IsWorkTool(hand.def))
+            if (!settings.reclaimDroppedWeapons || now - observation.LostTick > ReclaimWindowTicks)
             {
-                return false;
+                observation.LostWhenDowned = null;
+                return;
             }
-
-            string reason;
-            bool hard;
-            if (!Eligibility.CanUseCarriedWeapon(pawn, hand, out reason, out hard))
+            if (pawn.Downed || pawn.Drafted || pawn.InMentalState || pawn.Map == null ||
+                pawn.Map.dangerWatcher.DangerRating == StoryDanger.High)
             {
-                return false;
+                return;
             }
-
-            bool changed;
-            bool addedToMemory;
-            if (!SimpleSidearmsAdapter.TryAlignHand(pawn, hand,
-                analysis.RoleIsRanged == true, out changed, out addedToMemory))
+            for (int i = 0; i < observation.LostWhenDowned.Count; i++)
             {
-                return false;
-            }
-
-            if (changed)
-            {
-                ArmoryGameComponent.Record(now, pawn, hand,
-                    DecisionKind.AlignSimpleSidearms,
-                    addedToMemory
-                        ? "Remembered and set as SS hand"
-                        : "Set as SS hand preference");
-                if (settings.debugLogging)
+                ThingWithComps weapon = observation.LostWhenDowned[i];
+                if (weapon != null && weapon.Spawned && weapon.Map == pawn.Map &&
+                    weapon.IsForbidden(Faction.OfPlayer))
                 {
-                    Log.Message(string.Format("[Armory] aligned SS hand for {0}: {1}{2}",
-                        pawn.LabelShort, hand.LabelCap,
-                        addedToMemory ? " (remembered)" : string.Empty));
+                    weapon.SetForbidden(false, false);
+                    ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.ReclaimDropped,
+                        "Dropped when downed; unforbidden so it can be picked up again");
                 }
             }
-            return true;
+            observation.LostWhenDowned = null;
         }
 
-        /// <summary>
-        /// Simple Sidearms can leave a sidearm equipped after combat. Put the carried hand
-        /// weapon back through SS's own swap helper instead of waiting forever for a stow
-        /// that only happens during combat. The current sidearm moves to the inventory and is
-        /// reconciled on the next planner pass.
-        /// </summary>
-        private static bool TryRestoreHandFromSidearm(PawnAnalysis analysis, int now,
-            bool handAligned)
-        {
-            Pawn pawn = analysis.Pawn;
-            if (pawn == null || pawn.Drafted || pawn.equipment == null ||
-                !SimpleSidearmsAdapter.CanEquipFromInventory)
-            {
-                return false;
-            }
-
-            ThingWithComps hand = analysis.LogicalHand;
-            if (hand == null || hand == pawn.equipment.Primary)
-            {
-                hand = analysis.BestCarriedPrimary;
-            }
-            if (hand == null || hand == pawn.equipment.Primary || hand.Destroyed ||
-                hand.def == null || !analysis.IsHandType(hand.def))
-            {
-                return false;
-            }
-
-            bool handRemembered = SimpleSidearmsAdapter.IsRemembered(pawn, hand);
-            bool currentRemembered = SimpleSidearmsAdapter.IsRemembered(pawn, analysis.Current);
-            ArmorySettings settings = ArmoryMod.Settings;
-            float threshold = settings == null ? 0.1f : settings.upgradeThreshold;
-            bool currentNoGapSidearmTwo =
-                analysis.BestCarriedSidearmTwo == analysis.Current &&
-                !analysis.IsCarriedSidearmTwoUseful(threshold);
-            if (!handRemembered || (currentRemembered && !currentNoGapSidearmTwo && !handAligned))
-            {
-                // A hand preference aligned with Armory means SS will keep the planned
-                // hand, so a remembered sidearm can be safely put back in the bag. Without
-                // alignment, a remembered sidearm is SS-managed; only unremembered
-                // weapons and a no-gap Sidearm 2 are corrected.
-                return false;
-            }
-
-            string reason;
-            bool hard;
-            if (!Eligibility.CanUseCarriedWeapon(pawn, hand, out reason, out hard) ||
-                !Eligibility.Check(pawn, hand, false, out reason, out hard))
-            {
-                if (ArmoryMod.Settings != null && ArmoryMod.Settings.debugLogging &&
-                    !string.IsNullOrEmpty(reason))
-                {
-                    Log.Message("[Armory] cannot restore hand for " + pawn.LabelShort +
-                                ": " + reason);
-                }
-                return false;
-            }
-
-            if (!SimpleSidearmsAdapter.EquipFromInventory(pawn, hand))
-            {
-                return false;
-            }
-
-            int pawnId = pawn.thingIDNumber;
-            lastSwap[pawnId] = now;
-            lastKnownWeapon[pawnId] = hand.thingIDNumber;
-            lastIssuedWeapon[pawnId] = hand.thingIDNumber;
-            manualUntil.Remove(pawnId);
-            ArmoryGameComponent.Record(now, pawn, hand, DecisionKind.EquipHand,
-                "Restoring hand after a sidearm");
-
-            if (ArmoryMod.Settings != null && ArmoryMod.Settings.debugLogging)
-            {
-                Log.Message(string.Format("[Armory] restored {0} as {1}'s hand after a sidearm",
-                    hand.LabelCap, pawn.LabelShort));
-            }
-            return true;
-        }
-
-        private static int CurrentWeaponId(Pawn pawn)
-        {
-            return pawn != null && pawn.equipment != null && pawn.equipment.Primary != null
-                ? pawn.equipment.Primary.thingIDNumber
-                : 0;
-        }
+        // ---- Simple Sidearms memory upkeep -------------------------------------------
 
         private static bool CleanStaleSidearms(PawnAnalysis analysis, int now)
         {
@@ -803,12 +777,6 @@ namespace Armory
             {
                 return false;
             }
-            if (pawn.IsQuestLodger())
-            {
-                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropFailed,
-                    "Quest lodger item cannot be dropped");
-                return false;
-            }
             if (!SimpleSidearmsAdapter.CanForgetSidearmMemory)
             {
                 return false;
@@ -818,6 +786,13 @@ namespace Armory
             int until;
             if (failedDropUntil.TryGetValue(key, out until) && until > now)
             {
+                return false;
+            }
+            if (pawn.IsQuestLodger())
+            {
+                failedDropUntil[key] = now + FailedDropMemoryTicks;
+                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropFailed,
+                    "Quest lodger items cannot be dropped");
                 return false;
             }
 
@@ -843,425 +818,35 @@ namespace Armory
             return true;
         }
 
-        private static ThingWithComps FindUnusableSidearm(PawnAnalysis analysis, bool roleRanged)
-        {
-            for (int i = 0; i < analysis.CarriedWeapons.Count; i++)
-            {
-                ThingWithComps weapon = analysis.CarriedWeapons[i];
-                if (weapon == null || weapon == analysis.Current || weapon.def == null)
-                {
-                    continue;
-                }
-                if (!IsSidearmSlotType(weapon, roleRanged))
-                {
-                    continue;
-                }
-                string reason;
-                bool hard;
-                if (Eligibility.CanUseCarriedWeapon(analysis.Pawn, weapon, out reason, out hard))
-                {
-                    continue;
-                }
-                if (IsDroppableBackup(weapon))
-                {
-                    return weapon;
-                }
-            }
-            return null;
-        }
 
-        private static bool IsSidearmSlotType(ThingWithComps weapon, bool roleRanged)
-        {
-            if (weapon == null || weapon.def == null)
-            {
-                return false;
-            }
-            return roleRanged
-                ? weapon.def.IsMeleeWeapon || weapon.def.IsRangedWeapon
-                : weapon.def.IsRangedWeapon;
-        }
-
-        private static ThingWithComps FindWorstExtra(PawnAnalysis analysis, bool melee,
-            bool roleRanged)
-        {
-            PawnFitContext context = PawnFitContext.Create(analysis.Pawn);
-            ThingWithComps worst = null;
-            float worstScore = float.MaxValue;
-            for (int i = 0; i < analysis.CarriedWeapons.Count; i++)
-            {
-                ThingWithComps weapon = analysis.CarriedWeapons[i];
-                if (weapon == null || weapon == analysis.Current || weapon.def == null)
-                {
-                    continue;
-                }
-                bool typeMatch = melee ? weapon.def.IsMeleeWeapon : weapon.def.IsRangedWeapon;
-                if (!typeMatch)
-                {
-                    continue;
-                }
-                // A melee pawn has no melee sidearm slot, so any melee weapon beyond
-                // the hand is extra even though it is not a valid sidearm type.
-                bool extraMeleeForMeleePawn = melee && !roleRanged;
-                if (!extraMeleeForMeleePawn && !IsSidearmSlotType(weapon, roleRanged))
-                {
-                    continue;
-                }
-                if (weapon == analysis.BestCarriedBackup ||
-                    weapon == analysis.BestCarriedSidearmTwo ||
-                    weapon == analysis.LogicalHand ||
-                    (weapon == analysis.BestCarriedPrimary && ProtectsCarriedPrimary(analysis)))
-                {
-                    continue;
-                }
-                // A conflict between these protected keepers is resolved by deferring
-                // cleanup in RunSidearms, not by dropping the selected Sidearm 2.
-                if (!IsDroppableBackup(weapon))
-                {
-                    continue;
-                }
-                int failedUntil;
-                if (failedDropUntil.TryGetValue(FailedDropKey(analysis.Pawn, weapon),
-                        out failedUntil) && failedUntil > Find.TickManager.TicksGame)
-                {
-                    continue;
-                }
-                float score = CombatScoring.Compute(context, weapon);
-                if (worst == null || score < worstScore)
-                {
-                    worst = weapon;
-                    worstScore = score;
-                }
-            }
-            return worst;
-        }
+        // ---- Simple Sidearms hand alignment --------------------------------------------
 
         /// <summary>
-        /// SS's QuickSwitch choice is protected as a possible hand only while SS might
-        /// still switch to it. With hand alignment active, SS's default/preferred hand is
-        /// the Armory hand, so a distinct QuickSwitch pick is just an extra weapon.
+        /// Makes Armory's chosen hand also Simple Sidearms' default ranged / preferred melee
+        /// weapon, and remembers it through SS's own API. This keeps the white default dots
+        /// and SS's automatic hand restoration on the same weapon Armory displays.
         /// </summary>
-        public static bool ProtectsCarriedPrimary(PawnAnalysis analysis)
+        private static void TryAlignSimpleSidearmsHand(PawnAnalysis analysis, int now,
+            ThingWithComps hand)
         {
-            ArmorySettings settings = ArmoryMod.Settings;
-            if (analysis == null || analysis.BestCarriedPrimary == null)
+            Pawn pawn = analysis.Pawn;
+            if (!SimpleSidearmsAdapter.CanAlignHand || pawn == null || pawn.Drafted ||
+                hand == null || hand.def == null || !analysis.IsHandType(hand.def) ||
+                Eligibility.IsWorkTool(hand.def) || !Eligibility.CanUseCarriedWeapon(pawn, hand))
             {
-                return false;
+                return;
             }
-            if (analysis.BestCarriedPrimary == analysis.LogicalHand)
+            bool changed;
+            bool addedToMemory;
+            if (SimpleSidearmsAdapter.TryAlignHand(pawn, hand, analysis.RoleIsRanged == true,
+                    out changed, out addedToMemory) && changed)
             {
-                return true;
+                ArmoryGameComponent.Record(now, pawn, hand, DecisionKind.AlignSimpleSidearms,
+                    addedToMemory ? "Remembered and set as SS hand" : "Set as SS hand preference");
             }
-            bool aligned = settings != null && settings.respectSimpleSidearms &&
-                           settings.alignSimpleSidearms && SimpleSidearmsAdapter.CanAlignHand &&
-                           analysis.PlannedHandRemembered;
-            return !aligned;
         }
 
-        private static SidearmCandidate FindSidearmOneAdd(PawnAnalysis analysis, int now)
-        {
-            for (int i = 0; i < analysis.SidearmCandidates.Count; i++)
-            {
-                SidearmCandidate candidate = analysis.SidearmCandidates[i];
-                if (candidate.AlreadyCarried || !candidate.Ready)
-                {
-                    continue;
-                }
-                string reason;
-                if (CanQueueSidearm(analysis.Pawn, candidate.Weapon.Thing, now, out reason))
-                {
-                    return candidate;
-                }
-            }
-            return null;
-        }
-
-        private static SidearmCandidate FindSidearmOneUpgrade(PawnAnalysis analysis,
-            ArmorySettings settings, int now)
-        {
-            if (analysis.BestCarriedBackup == null ||
-                !IsDroppableBackup(analysis.BestCarriedBackup))
-            {
-                return null;
-            }
-            float current = Mathf.Max(analysis.BestCarriedBackupScore, 0.01f);
-            float minimum = current * (1f + settings.upgradeThreshold);
-            for (int i = 0; i < analysis.SidearmCandidates.Count; i++)
-            {
-                SidearmCandidate candidate = analysis.SidearmCandidates[i];
-                if (candidate.AlreadyCarried || candidate.SlotScore <= minimum)
-                {
-                    continue;
-                }
-                if (!candidate.Ready && !candidate.UpgradeAfterDrop)
-                {
-                    continue;
-                }
-                string reason;
-                if (CanReplaceWithSidearm(analysis.Pawn, candidate.Weapon.Thing, now, out reason))
-                {
-                    return candidate;
-                }
-            }
-            return null;
-        }
-
-        private static SidearmCandidate FindSidearmTwoAdd(PawnAnalysis analysis,
-            ArmorySettings settings, int now)
-        {
-            float threshold = settings.upgradeThreshold;
-            for (int i = 0; i < analysis.SidearmTwoCandidates.Count; i++)
-            {
-                SidearmCandidate candidate = analysis.SidearmTwoCandidates[i];
-                if (candidate.AlreadyCarried || !candidate.Ready ||
-                    !candidate.ComplementBand.HasValue ||
-                    candidate.ComplementGain < threshold || candidate.SlotScore <= 0.001f)
-                {
-                    continue;
-                }
-                string reason;
-                if (CanQueueSidearm(analysis.Pawn, candidate.Weapon.Thing, now, out reason))
-                {
-                    return candidate;
-                }
-            }
-            return null;
-        }
-
-        private static SidearmCandidate FindSidearmTwoUpgrade(PawnAnalysis analysis,
-            ArmorySettings settings, int now)
-        {
-            if (analysis.BestCarriedSidearmTwo == null ||
-                !IsDroppableBackup(analysis.BestCarriedSidearmTwo))
-            {
-                return null;
-            }
-            float threshold = settings.upgradeThreshold;
-            float current = Mathf.Max(analysis.CarriedSidearmTwoCoverage, 0.01f);
-            float minimum = current * (1f + threshold);
-            for (int i = 0; i < analysis.SidearmTwoCandidates.Count; i++)
-            {
-                SidearmCandidate candidate = analysis.SidearmTwoCandidates[i];
-                if (candidate.AlreadyCarried || candidate.SlotScore <= minimum ||
-                    !candidate.ComplementBand.HasValue ||
-                    candidate.ComplementGain < threshold)
-                {
-                    continue;
-                }
-                if (!candidate.Ready && !candidate.UpgradeAfterDrop)
-                {
-                    continue;
-                }
-                string reason;
-                if (CanReplaceWithSidearm(analysis.Pawn, candidate.Weapon.Thing, now, out reason))
-                {
-                    return candidate;
-                }
-            }
-            return null;
-        }
-
-        private static bool CanQueueSidearm(Pawn pawn, ThingWithComps weapon, int now,
-            out string reason)
-        {
-            reason = null;
-            if (weapon == null || !weapon.Spawned || weapon.Map != pawn.Map)
-            {
-                reason = "not on the map";
-                return false;
-            }
-            if (Eligibility.IsUnbondedPersona(weapon))
-            {
-                reason = "persona: bond manually";
-                return false;
-            }
-            Claim claim;
-            if (claims.TryGetValue(weapon.thingIDNumber, out claim) &&
-                claim.PawnId != pawn.thingIDNumber && claim.ExpiresTick > now)
-            {
-                reason = "claimed by another colonist";
-                return false;
-            }
-            if (AlreadyCarriesLive(pawn, weapon))
-            {
-                reason = Eligibility.AlreadyCarried;
-                return false;
-            }
-            bool hard;
-            return Eligibility.CheckSidearm(pawn, weapon, true, out reason, out hard);
-        }
-
-        private static bool CanReplaceWithSidearm(Pawn pawn, ThingWithComps weapon,
-            int now, out string reason)
-        {
-            reason = null;
-            if (weapon == null || !weapon.Spawned || weapon.Map != pawn.Map)
-            {
-                reason = "not on the map";
-                return false;
-            }
-            if (Eligibility.IsUnbondedPersona(weapon))
-            {
-                reason = "persona: bond manually";
-                return false;
-            }
-            Claim claim;
-            if (claims.TryGetValue(weapon.thingIDNumber, out claim) &&
-                claim.PawnId != pawn.thingIDNumber && claim.ExpiresTick > now)
-            {
-                reason = "claimed by another colonist";
-                return false;
-            }
-            if (!SimpleSidearmsAdapter.CanCheckSidearmType ||
-                !SimpleSidearmsAdapter.CanCheckSidearmUse ||
-                !SimpleSidearmsAdapter.CanCheckRelativeLimits)
-            {
-                reason = "Simple Sidearms checks unavailable";
-                return false;
-            }
-            if (AlreadyCarriesLive(pawn, weapon))
-            {
-                reason = Eligibility.AlreadyCarried;
-                return false;
-            }
-            string worldReason;
-            if (!Eligibility.CheckSidearmWorld(pawn, weapon, true, out worldReason))
-            {
-                reason = worldReason;
-                return false;
-            }
-            string typeReason = null;
-            string useReason = null;
-            if (!SimpleSidearmsAdapter.IsValidSidearmForPawn(pawn, weapon, out typeReason) ||
-                !SimpleSidearmsAdapter.CanUseSidearm(pawn, weapon, out useReason))
-            {
-                reason = !string.IsNullOrEmpty(typeReason) ? typeReason : useReason;
-                return false;
-            }
-            return true;
-        }
-
-        private static bool EquipNewSidearm(Pawn pawn, SidearmCandidate candidate, int now,
-            JobDef jobDef, WeaponSlot slot)
-        {
-            ThingWithComps weapon = candidate.Weapon.Thing;
-            string reason;
-            if (!CanQueueSidearm(pawn, weapon, now, out reason))
-            {
-                return false;
-            }
-
-            Job job = JobMaker.MakeJob(jobDef, weapon);
-            if (!pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, true))
-            {
-                Log.Warning("[Armory] " + pawn.LabelShort +
-                            " rejected an EquipSecondary job for " + weapon.LabelCap);
-                return false;
-            }
-
-            lastSidearm[pawn.thingIDNumber] = now;
-            claims[weapon.thingIDNumber] = new Claim
-            {
-                PawnId = pawn.thingIDNumber,
-                ExpiresTick = now + 900
-            };
-
-            string detail = slot == WeaponSlot.Sidearm2
-                ? candidate.ComplementText + " (+" +
-                  Mathf.RoundToInt(Mathf.Min(candidate.ComplementGain, 9.99f) * 100f) + "%)"
-                : "No opposite-type sidearm carried";
-            ArmoryGameComponent.Record(now, pawn, weapon,
-                slot == WeaponSlot.Sidearm2
-                    ? DecisionKind.EquipSidearmTwo
-                    : DecisionKind.EquipBackup,
-                detail);
-
-            if (ArmoryMod.Settings != null && ArmoryMod.Settings.debugLogging)
-            {
-                Log.Message(string.Format("[Armory] queued {0} {1} for {2} ({3})",
-                    slot == WeaponSlot.Sidearm2 ? "Sidearm 2" : "Sidearm 1",
-                    weapon.LabelCap, pawn.LabelShort, detail));
-            }
-            return true;
-        }
-
-        /// <summary>
-        /// True when the replacement was queued or a drop/rollback changed state and
-        /// the pawn's current planner pass must end. False means nothing was attempted.
-        /// </summary>
-        private static bool UpgradeSidearm(Pawn pawn, PawnAnalysis analysis,
-            SidearmCandidate candidate, ThingWithComps current, int now, JobDef jobDef,
-            WeaponSlot slot)
-        {
-            ThingWithComps weapon = candidate.Weapon.Thing;
-            if (current == null || weapon == null)
-            {
-                return false;
-            }
-            string reason;
-            if (!CanReplaceWithSidearm(pawn, weapon, now, out reason))
-            {
-                return false;
-            }
-
-            long dropKey = FailedDropKey(pawn, weapon);
-            int failedUntil;
-            if (failedDropUntil.TryGetValue(dropKey, out failedUntil) && failedUntil > now)
-            {
-                return false;
-            }
-
-            if (!TryDropSidearmThing(pawn, current, now, DecisionKind.DropBackup,
-                    "Replaced by " + weapon.LabelCap))
-            {
-                failedDropUntil[dropKey] = now + FailedDropMemoryTicks;
-                return false;
-            }
-
-            string postReason;
-            bool postHard;
-            if (!Eligibility.CheckSidearmRules(pawn, weapon, out postReason, out postHard))
-            {
-                failedDropUntil[dropKey] = now + FailedDropMemoryTicks;
-                RestoreBackup(pawn, new CarriedSidearm { Thing = current, Score = 0f },
-                    jobDef, now, false);
-                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.SkipUpgrade,
-                    "Simple Sidearms refused it after drop: " + postReason);
-                return true;
-            }
-
-            Job job = JobMaker.MakeJob(jobDef, weapon);
-            if (!pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, true))
-            {
-                failedDropUntil[dropKey] = now + FailedDropMemoryTicks;
-                RestoreBackup(pawn, new CarriedSidearm { Thing = current, Score = 0f },
-                    jobDef, now, true);
-                return true;
-            }
-
-            lastSidearm[pawn.thingIDNumber] = now;
-            claims[weapon.thingIDNumber] = new Claim
-            {
-                PawnId = pawn.thingIDNumber,
-                ExpiresTick = now + 900
-            };
-
-            float gain = slot == WeaponSlot.Sidearm2
-                ? candidate.ComplementGain
-                : (candidate.SlotScore / Mathf.Max(
-                    slot == WeaponSlot.Sidearm1 ? analysis.BestCarriedBackupScore : 1f,
-                    0.01f) - 1f);
-            string detail = slot == WeaponSlot.Sidearm2
-                ? candidate.ComplementText + " (+" +
-                  Mathf.RoundToInt(Mathf.Min(gain, 9.99f) * 100f) + "%)"
-                : Mathf.RoundToInt(gain * 100f) + "% better than carried " + current.LabelCap;
-
-            ArmoryGameComponent.Record(now, pawn, weapon,
-                slot == WeaponSlot.Sidearm2
-                    ? DecisionKind.EquipSidearmTwo
-                    : DecisionKind.EquipBackup,
-                detail);
-            return true;
-        }
+        // ---- drops ----------------------------------------------------------------------
 
         private static bool TryDropSidearmThing(Pawn pawn, ThingWithComps weapon, int now,
             DecisionKind kind, string reason)
@@ -1269,35 +854,25 @@ namespace Armory
             if (weapon == null || pawn == null || pawn.inventory == null ||
                 pawn.inventory.innerContainer == null ||
                 !pawn.inventory.innerContainer.Contains(weapon) ||
-                PickUpAndHaulAdapter.CargoStateUnknown(pawn))
+                PickUpAndHaulAdapter.CargoStateUnknown(pawn) ||
+                PickUpAndHaulAdapter.IsHauled(pawn, weapon) ||
+                !Eligibility.IsDroppableSidearm(weapon))
             {
                 return false;
             }
-            if (PickUpAndHaulAdapter.IsHauled(pawn, weapon))
-            {
-                return false;
-            }
-            if (pawn.IsQuestLodger())
-            {
-                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropFailed,
-                    "Quest lodger weapon cannot be dropped");
-                return false;
-            }
-            if (!IsDroppableBackup(weapon))
-            {
-                return false;
-            }
-            if (!SimpleSidearmsAdapter.CanDropSidearms)
-            {
-                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropFailed,
-                    "Simple Sidearms drop unavailable");
-                return false;
-            }
-
             long key = FailedDropKey(pawn, weapon);
             int until;
             if (failedDropUntil.TryGetValue(key, out until) && until > now)
             {
+                return false;
+            }
+            if (pawn.IsQuestLodger() || !SimpleSidearmsAdapter.CanDropSidearms)
+            {
+                failedDropUntil[key] = now + FailedDropMemoryTicks;
+                ArmoryGameComponent.Record(now, pawn, weapon, DecisionKind.DropFailed,
+                    pawn.IsQuestLodger()
+                        ? "Quest lodger weapons cannot be dropped"
+                        : "Simple Sidearms drop unavailable");
                 return false;
             }
 
@@ -1318,65 +893,86 @@ namespace Armory
             return true;
         }
 
-        private static float EffectiveHandScore(Candidate candidate,
-            Dictionary<ThingDef, int> plannedDefs, float variety)
-        {
-            if (candidate == null || candidate.Weapon == null || candidate.Weapon.Thing == null)
-            {
-                return 0f;
-            }
-
-            float score = candidate.Score;
-            if (variety > 0.001f && plannedDefs != null)
-            {
-                int count;
-                if (plannedDefs.TryGetValue(candidate.Weapon.Thing.def, out count) && count > 0)
-                {
-                    score /= 1f + variety * 0.15f * count;
-                }
-            }
-            return score;
-        }
 
         /// <summary>
-        /// Live duplicate check used just before ordering a pickup. The snapshot can lag one
-        /// scan interval, and a queued job may already target the same def. Ordinary weapons
-        /// compare by def; persona and unique weapons compare by instance.
+        /// True while Simple Sidearms still has time to retrieve a remembered weapon the
+        /// colonist lost: from the first pass that saw the missing entry until the phantom
+        /// grace has passed (then Armory forgets it and takes over the slot).
         /// </summary>
-        private static bool AlreadyCarriesLive(Pawn pawn, ThingWithComps candidate)
+        public static bool IsRetrievalGraceActive(Pawn pawn, int now)
         {
-            if (pawn == null || candidate == null || candidate.def == null)
-            {
-                return false;
-            }
-
-            bool unique = candidate.GetComp<CompUniqueWeapon>() != null ||
-                          candidate.GetComp<CompBladelinkWeapon>() != null;
-            if (pawn.equipment != null &&
-                IsSameWeapon(pawn.equipment.Primary, candidate, unique))
+            PhantomWatch watch;
+            if (pawn == null || !phantomWatch.TryGetValue(pawn.thingIDNumber, out watch) ||
+                now < watch.First || now - watch.Last > PhantomWatchGapTicks)
             {
                 return true;
             }
-            if (pawn.inventory != null && pawn.inventory.innerContainer != null)
+            return now - watch.First < PhantomGraceTicks;
+        }
+        /// <summary>Read-only query for a recent failed drop-first replacement.</summary>
+        public static bool IsUpgradeSuppressed(Pawn pawn, ThingWithComps weapon)
+        {
+            return IsDropSuppressed(pawn, weapon);
+        }
+
+        /// <summary>True while a failed drop/replacement involving this weapon is backed off.</summary>
+        public static bool IsDropSuppressed(Pawn pawn, ThingWithComps weapon)
+        {
+            if (pawn == null || weapon == null || Find.TickManager == null)
             {
-                for (int i = 0; i < pawn.inventory.innerContainer.Count; i++)
-                {
-                    ThingWithComps carried = pawn.inventory.innerContainer[i] as ThingWithComps;
-                    if (PickUpAndHaulAdapter.IsHauled(pawn, carried))
-                    {
-                        continue;
-                    }
-                    if (IsSameWeapon(carried, candidate, unique))
-                    {
-                        return true;
-                    }
-                }
+                return false;
             }
+            int until;
+            return failedDropUntil.TryGetValue(FailedDropKey(pawn, weapon), out until) &&
+                   until > Find.TickManager.TicksGame;
+        }
+
+        private static long FailedDropKey(Pawn pawn, ThingWithComps weapon)
+        {
+            return ((long)pawn.thingIDNumber << 32) ^ (uint)weapon.thingIDNumber;
+        }
+
+        // ---- claims ---------------------------------------------------------------------
+
+        private static void ClaimFor(ThingWithComps weapon, Pawn pawn, int now)
+        {
+            claims[weapon.thingIDNumber] = new Claim { Pawn = pawn, ExpiresTick = now + ClaimTicks };
+        }
+
+        private static void Issued(Pawn pawn, ThingWithComps weapon, int now)
+        {
+            lastIssuedWeapon[pawn.thingIDNumber] = weapon.thingIDNumber;
+            lastIssuedTick[pawn.thingIDNumber] = now;
+        }
+
+        /// <summary>
+        /// The colonist another weapon pickup of Armory's is reserved for, or null. A claim
+        /// lasts as long as its pickup job is current or queued, plus a short grace period.
+        /// </summary>
+        public static string ClaimantOf(ThingWithComps weapon, Pawn pawn, int now)
+        {
+            Claim claim;
+            if (weapon == null || !claims.TryGetValue(weapon.thingIDNumber, out claim) ||
+                claim.Pawn == pawn || !IsClaimActive(claim, weapon.thingIDNumber, now))
+            {
+                return null;
+            }
+            return claim.Pawn.LabelShort;
+        }
+
+        private static bool IsClaimActive(Claim claim, int thingId, int now)
+        {
+            return claim.Pawn != null && !claim.Pawn.Destroyed &&
+                   (claim.ExpiresTick > now || HasJobTargeting(claim.Pawn, thingId));
+        }
+
+        private static bool HasJobTargeting(Pawn pawn, int thingId)
+        {
             if (pawn.jobs == null)
             {
                 return false;
             }
-            if (JobTargetsWeapon(pawn.jobs.curJob, candidate, unique))
+            if (JobTargets(pawn.jobs.curJob, thingId))
             {
                 return true;
             }
@@ -1385,7 +981,7 @@ namespace Armory
                 for (int i = 0; i < pawn.jobs.jobQueue.Count; i++)
                 {
                     QueuedJob queued = pawn.jobs.jobQueue[i];
-                    if (queued != null && JobTargetsWeapon(queued.job, candidate, unique))
+                    if (queued != null && JobTargets(queued.job, thingId))
                     {
                         return true;
                     }
@@ -1394,20 +990,9 @@ namespace Armory
             return false;
         }
 
-        private static bool IsSameWeapon(ThingWithComps carried, ThingWithComps candidate,
-            bool unique)
+        private static bool JobTargets(Job job, int thingId)
         {
-            if (carried == null || carried.def == null)
-            {
-                return false;
-            }
-            return unique ? carried == candidate : carried.def == candidate.def;
-        }
-
-        private static bool JobTargetsWeapon(Job job, ThingWithComps candidate, bool unique)
-        {
-            return job != null &&
-                   IsSameWeapon(job.targetA.Thing as ThingWithComps, candidate, unique);
+            return job != null && job.targetA.Thing != null && job.targetA.Thing.thingIDNumber == thingId;
         }
 
         private static bool HasCurrentOrQueuedJob(Pawn pawn, JobDef def)
@@ -1434,282 +1019,148 @@ namespace Armory
             return false;
         }
 
-        private static bool IsDroppableBackup(ThingWithComps thing)
-        {
-            return Eligibility.IsDroppableSidearm(thing);
-        }
-
-        private static bool DropBackup(Pawn pawn, CarriedSidearm backup, int now)
-        {
-            if (backup == null || backup.Thing == null)
-            {
-                return false;
-            }
-            if (pawn.inventory == null || pawn.inventory.innerContainer == null ||
-                !pawn.inventory.innerContainer.Contains(backup.Thing))
-            {
-                return false;
-            }
-            bool dropped = SimpleSidearmsAdapter.DropSidearm(pawn, backup.Thing, true, true);
-            if (!dropped)
-            {
-                ArmoryGameComponent.Record(now, pawn, backup.Thing, DecisionKind.DropFailed,
-                    "Simple Sidearms drop unavailable");
-            }
-            return dropped;
-        }
-
-        private static void RestoreBackup(Pawn pawn, CarriedSidearm backup, JobDef jobDef, int now,
-            bool record)
-        {
-            if (backup == null || backup.Thing == null || backup.Thing.Destroyed ||
-                !backup.Thing.Spawned)
-            {
-                return;
-            }
-            Job job = JobMaker.MakeJob(jobDef, backup.Thing);
-            if (pawn.jobs.TryTakeOrderedJob(job, JobTag.Misc, true))
-            {
-                lastSidearm[pawn.thingIDNumber] = now;
-                claims[backup.Thing.thingIDNumber] = new Claim
-                {
-                    PawnId = pawn.thingIDNumber,
-                    ExpiresTick = now + 900
-                };
-                if (record)
-                {
-                    ArmoryGameComponent.Record(now, pawn, backup.Thing, DecisionKind.RestoreBackup,
-                        "Upgrade job could not be queued");
-                }
-            }
-            else
-            {
-                Log.Warning("[Armory] " + pawn.LabelShort + " could not restore dropped sidearm " +
-                            backup.Thing.LabelCap);
-            }
-        }
-
-        /// <summary>Read-only UI query for a recent failed drop-first replacement.</summary>
-        public static bool IsUpgradeSuppressed(Pawn pawn, ThingWithComps weapon)
-        {
-            if (pawn == null || weapon == null || Find.TickManager == null)
-            {
-                return false;
-            }
-            int until;
-            return failedDropUntil.TryGetValue(FailedDropKey(pawn, weapon), out until) &&
-                   until > Find.TickManager.TicksGame;
-        }
-
-        private static long FailedDropKey(Pawn pawn, ThingWithComps weapon)
-        {
-            return ((long)pawn.thingIDNumber << 32) ^ (uint)weapon.thingIDNumber;
-        }
-
         private static JobDef GetEquipSecondaryJobDef()
         {
-            if (equipSecondaryResolved)
+            if (!equipSecondaryResolved)
             {
-                return equipSecondaryDef;
-            }
-            equipSecondaryResolved = true;
-            equipSecondaryDef = DefDatabase<JobDef>.GetNamedSilentFail("EquipSecondary");
-            if (equipSecondaryDef == null && ArmoryMod.Settings != null && ArmoryMod.Settings.debugLogging)
-            {
-                Log.Warning("[Armory] Simple Sidearms EquipSecondary job def not found; sidearm management disabled.");
+                equipSecondaryResolved = true;
+                equipSecondaryDef = DefDatabase<JobDef>.GetNamedSilentFail("EquipSecondary");
             }
             return equipSecondaryDef;
         }
 
-        private static bool CanManage(Pawn pawn, Map map, ArmorySettings settings)
-        {
-            return GetHardBlock(pawn, map, settings) == null;
-        }
+        // ---- gates ----------------------------------------------------------------------
 
         /// <summary>
-        /// Hard gates that prevent any automation for this pawn, with a readable reason.
-        /// Kept separate from cooldowns/pauses so demand can ignore hard-blocked pawns.
+        /// Gates that prevent any automation for this colonist right now, with a readable
+        /// reason. Cooldowns and manual pauses are separate (see <see cref="GetManualPause"/>).
         /// </summary>
-        public static string GetHardBlock(Pawn pawn, Map map, ArmorySettings settings)
+        public static Reason GetHardBlock(Pawn pawn, Map map, ArmorySettings settings)
         {
             if (settings == null)
             {
-                return "settings not loaded";
+                return Unavailable("Settings not loaded");
             }
             if (pawn == null || !pawn.Spawned || pawn.Map != map)
             {
-                return "not on the map";
+                return Unavailable("Not on the map");
             }
             if (!pawn.IsColonist || pawn.IsSlave || pawn.IsPrisoner)
             {
-                return "not a free colonist";
+                return Unavailable("Not a free colonist");
             }
             if (pawn.Dead)
             {
-                return "dead";
+                return Unavailable("Dead");
             }
             if (pawn.Downed)
             {
-                return "downed";
+                return Unavailable("Downed");
             }
             if (pawn.InMentalState)
             {
-                return "in a mental state";
+                return Unavailable("In a mental state");
             }
-            if (pawn.ageTracker == null ||
-                pawn.ageTracker.AgeBiologicalYears < settings.minimumAge)
+            if (pawn.ageTracker == null || pawn.ageTracker.AgeBiologicalYears < settings.minimumAge)
             {
-                return "under minimum age";
+                return Unavailable("Under the minimum age");
             }
             if (pawn.WorkTagIsDisabled(WorkTags.Violent))
             {
-                return "incapable of violence";
+                return Unavailable("Incapable of violence");
             }
-            if (pawn.health == null ||
-                !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation))
+            if (pawn.health == null || !pawn.health.capacities.CapableOf(PawnCapacityDefOf.Manipulation))
             {
-                return "cannot manipulate";
+                return Unavailable("Cannot manipulate");
             }
-            if (pawn.Drafted && !settings.equipDrafted)
+            if (pawn.Drafted)
             {
-                return "drafted";
+                return new Reason(ReasonCode.Drafted, "Drafted");
             }
-            if (pawn.jobs == null)
+            if (pawn.jobs == null || pawn.equipment == null)
             {
-                return "no job tracker";
+                return Unavailable("No job or equipment tracker");
             }
             if (HasCurrentOrQueuedJob(pawn, JobDefOf.Equip))
             {
-                return "already equipping";
+                return new Reason(ReasonCode.PawnBusy, "Equipping a weapon");
             }
             if (SimpleSidearmsAdapter.IsSidearmJobRunning(pawn))
             {
-                return "sidearm job";
-            }
-            if (pawn.equipment == null)
-            {
-                return "no equipment tracker";
+                return new Reason(ReasonCode.PawnBusy, "Picking up a sidearm");
             }
             return null;
         }
 
-        /// <summary>
-        /// Read-only automation explanation for the UI: a hard gate, the manual-change
-        /// pause, or the swap cooldown. Never mutates planner state.
-        /// </summary>
+        private static Reason Unavailable(string text)
+        {
+            return new Reason(ReasonCode.PawnUnavailable, text);
+        }
+
+        /// <summary>The manual-change pause, or null when none is active.</summary>
+        public static Reason GetManualPause(Pawn pawn, ArmorySettings settings, int now)
+        {
+            int until;
+            if (pawn == null || settings == null || !settings.respectManualEquip ||
+                !manualUntil.TryGetValue(pawn.thingIDNumber, out until) || now >= until)
+            {
+                return null;
+            }
+            return new Reason(ReasonCode.ManualPause, string.Format(
+                "Paused after a manual weapon change ({0:0.#} h left)", (until - now) / 2500f));
+        }
+
+        /// <summary>Short live note for the UI: hard block, manual pause or swap cooldown.</summary>
         public static string GetAutomationNote(Pawn pawn, Map map, ArmorySettings settings,
             int now, out bool hard)
         {
             hard = false;
-            string block = GetHardBlock(pawn, map, settings);
+            Reason block = GetHardBlock(pawn, map, settings);
             if (block != null)
             {
                 hard = true;
-                return block;
+                return block.Text;
             }
-
-            if (settings.respectManualEquip)
+            Reason pause = GetManualPause(pawn, settings, now);
+            if (pause != null)
             {
-                int until;
-                if (manualUntil.TryGetValue(pawn.thingIDNumber, out until) && now < until)
-                {
-                    int seconds = Mathf.Max(1, (until - now + 59) / 60);
-                    return string.Format("manual {0}s", seconds);
-                }
+                return pause.Text;
             }
-
-            int last = LastSwap(pawn, now);
-            int elapsed = now - last;
+            int elapsed = now - LastSwap(pawn, now);
             if (elapsed < settings.swapCooldownTicks)
             {
-                int seconds = Mathf.Max(1, (settings.swapCooldownTicks - elapsed + 59) / 60);
-                return string.Format("cooldown {0}s", seconds);
+                return string.Format("Cooldown ({0:0.#} h left)",
+                    (settings.swapCooldownTicks - elapsed) / 2500f);
             }
             return null;
         }
 
-        /// <summary>
-        /// If the current weapon changed and it was not the weapon we queued, the player (or
-        /// another mod) intervened. Back off for a while instead of fighting the choice.
-        /// </summary>
         private static bool IsManualPauseActive(Pawn pawn, int now)
         {
-            if (pawn == null)
-            {
-                return false;
-            }
             int until;
-            return manualUntil.TryGetValue(pawn.thingIDNumber, out until) && now < until;
-        }
-
-        private static bool IsManualOverride(Pawn pawn, ArmorySettings settings, int now)
-        {
-            int pawnId = pawn.thingIDNumber;
-            int currentId = CurrentWeaponId(pawn);
-
-            int pendingId;
-            if (lastIssuedWeapon.TryGetValue(pawnId, out pendingId) &&
-                now - LastSwap(pawn, now) >= settings.swapCooldownTicks &&
-                !HasCurrentOrQueuedJob(pawn, JobDefOf.Equip) &&
-                !SimpleSidearmsAdapter.IsSidearmJobRunning(pawn))
-            {
-                // A canceled or long-forgotten job must not authenticate a later
-                // player equip of the same weapon as Armory-owned.
-                lastIssuedWeapon.Remove(pawnId);
-            }
-
-            int knownId;
-            if (!lastKnownWeapon.TryGetValue(pawnId, out knownId))
-            {
-                lastKnownWeapon[pawnId] = currentId;
-                return false;
-            }
-
-            if (currentId != knownId)
-            {
-                lastKnownWeapon[pawnId] = currentId;
-                int issuedId;
-                bool ours = lastIssuedWeapon.TryGetValue(pawnId, out issuedId) && issuedId == currentId;
-                lastIssuedWeapon.Remove(pawnId);
-                if (ours)
-                {
-                    manualUntil.Remove(pawnId);
-                }
-                else
-                {
-                    manualUntil[pawnId] = now + settings.manualCooldownTicks;
-                    if (settings.debugLogging)
-                    {
-                        Log.Message(string.Format("[Armory] manual weapon change for {0}; pausing {1} ticks",
-                            pawn.LabelShort, settings.manualCooldownTicks));
-                    }
-                    ArmoryDiagnostics.Write("Manual", string.Format(
-                        "pawn={0}; paused {1} ticks after a weapon change",
-                        pawn.LabelShort, settings.manualCooldownTicks));
-                }
-            }
-
-            return IsManualPauseActive(pawn, now);
+            return pawn != null && manualUntil.TryGetValue(pawn.thingIDNumber, out until) && now < until;
         }
 
         private static int LastSwap(Pawn pawn, int now)
         {
             int tick;
-            if (!lastSwap.TryGetValue(pawn.thingIDNumber, out tick))
-            {
-                return -999999;
-            }
-            return now < tick ? -999999 : tick;
+            return lastSwap.TryGetValue(pawn.thingIDNumber, out tick) && tick <= now ? tick : -999999;
         }
 
         private static int LastSidearm(Pawn pawn, int now)
         {
             int tick;
-            if (!lastSidearm.TryGetValue(pawn.thingIDNumber, out tick))
+            return lastSidearm.TryGetValue(pawn.thingIDNumber, out tick) && tick <= now ? tick : -999999;
+        }
+
+        private static void DebugLog(string format, ThingWithComps weapon, Pawn pawn)
+        {
+            if (ArmoryMod.Settings != null && ArmoryMod.Settings.debugLogging)
             {
-                return -999999;
+                Log.Message("[Armory] " + string.Format(format,
+                    weapon == null ? "?" : weapon.LabelCap.StripTags(),
+                    pawn == null ? "?" : pawn.LabelShort));
             }
-            return now < tick ? -999999 : tick;
         }
 
         private static void Prune(int now)
@@ -1723,40 +1174,22 @@ namespace Armory
             List<int> remove = new List<int>();
             foreach (KeyValuePair<int, Claim> pair in claims)
             {
-                if (pair.Value.ExpiresTick <= now || now < pair.Value.ExpiresTick - 100000)
+                if (!IsClaimActive(pair.Value, pair.Key, now))
                 {
                     remove.Add(pair.Key);
                 }
             }
-            for (int i = 0; i < remove.Count; i++)
-            {
-                claims.Remove(remove[i]);
-            }
+            RemoveAll(claims, remove);
 
-            remove.Clear();
-            foreach (KeyValuePair<int, int> pair in lastSwap)
+            PruneTicks(lastSwap, now, 30000);
+            PruneTicks(lastSidearm, now, 30000);
+            PruneTicks(lastIssuedTick, now, 30000);
+            foreach (int pawnId in new List<int>(lastIssuedWeapon.Keys))
             {
-                if (now < pair.Value || now - pair.Value > 30000)
+                if (!lastIssuedTick.ContainsKey(pawnId))
                 {
-                    remove.Add(pair.Key);
+                    lastIssuedWeapon.Remove(pawnId);
                 }
-            }
-            for (int i = 0; i < remove.Count; i++)
-            {
-                lastSwap.Remove(remove[i]);
-            }
-
-            remove.Clear();
-            foreach (KeyValuePair<int, int> pair in lastSidearm)
-            {
-                if (now < pair.Value || now - pair.Value > 30000)
-                {
-                    remove.Add(pair.Key);
-                }
-            }
-            for (int i = 0; i < remove.Count; i++)
-            {
-                lastSidearm.Remove(remove[i]);
             }
 
             remove.Clear();
@@ -1767,10 +1200,7 @@ namespace Armory
                     remove.Add(pair.Key);
                 }
             }
-            for (int i = 0; i < remove.Count; i++)
-            {
-                manualUntil.Remove(remove[i]);
-            }
+            RemoveAll(manualUntil, remove);
 
             List<long> removeLong = new List<long>();
             foreach (KeyValuePair<long, int> pair in failedDropUntil)
@@ -1793,9 +1223,40 @@ namespace Armory
                     remove.Add(pair.Key);
                 }
             }
-            for (int i = 0; i < remove.Count; i++)
+            RemoveAll(phantomWatch, remove);
+
+            foreach (Observation observation in observations.Values)
             {
-                phantomWatch.Remove(remove[i]);
+                List<int> stale = new List<int>();
+                foreach (KeyValuePair<int, int> pair in observation.RecentlyHeld)
+                {
+                    if (now - pair.Value > RecentlyHeldTicks || now < pair.Value)
+                    {
+                        stale.Add(pair.Key);
+                    }
+                }
+                RemoveAll(observation.RecentlyHeld, stale);
+            }
+        }
+
+        private static void PruneTicks(Dictionary<int, int> ticks, int now, int maxAge)
+        {
+            List<int> remove = new List<int>();
+            foreach (KeyValuePair<int, int> pair in ticks)
+            {
+                if (now < pair.Value || now - pair.Value > maxAge)
+                {
+                    remove.Add(pair.Key);
+                }
+            }
+            RemoveAll(ticks, remove);
+        }
+
+        private static void RemoveAll<T>(Dictionary<int, T> dictionary, List<int> keys)
+        {
+            for (int i = 0; i < keys.Count; i++)
+            {
+                dictionary.Remove(keys[i]);
             }
         }
     }

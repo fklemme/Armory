@@ -52,6 +52,13 @@ namespace Armory.Testing
                 List<ThingWithComps> held = HeldWeapons(pawn);
                 CheckDuplicates(findings, name, held);
 
+                int pickups = CountSidearmPickups(pawn);
+                if (pickups > 1)
+                {
+                    findings.Add(Warn("PENDING_PICKUPS", name, pickups +
+                        " sidearm pickup jobs current or queued at once"));
+                }
+
                 if (!sidearms)
                 {
                     continue;
@@ -85,6 +92,50 @@ namespace Armory.Testing
                     findings.Add(Warn("HAND", name, "equipped " +
                         ArmoryStateDump.Label(analysis.Current) + " but the logical hand is " +
                         ArmoryStateDump.Label(analysis.LogicalHand)));
+                }
+            }
+            return findings;
+        }
+
+        /// <summary>
+        /// A colonist whose plan has a step and no hold, but for whom Armory recorded no
+        /// decision for a long time: the plan promises something the planner never does.
+        /// </summary>
+        public static List<Finding> CheckStuck(ArmorySnapshot snapshot,
+            List<ArmoryGameComponent.Decision> decisions, int sinceTick, int now)
+        {
+            const int StuckTicks = 6000;
+            List<Finding> findings = new List<Finding>();
+            if (snapshot == null || now - sinceTick < StuckTicks)
+            {
+                return findings;
+            }
+            Dictionary<string, int> lastDecision = new Dictionary<string, int>();
+            if (decisions != null)
+            {
+                for (int i = 0; i < decisions.Count; i++)
+                {
+                    lastDecision[decisions[i].Colonist] = decisions[i].Tick;
+                }
+            }
+            for (int i = 0; i < snapshot.Pawns.Count; i++)
+            {
+                PawnAnalysis analysis = snapshot.Pawns[i];
+                PawnPlan plan = analysis.Plan;
+                if (analysis.Pawn == null || plan == null || plan.Hold != null || plan.Next == null)
+                {
+                    continue;
+                }
+                int last;
+                if (!lastDecision.TryGetValue(analysis.Pawn.LabelShort, out last))
+                {
+                    last = sinceTick;
+                }
+                if (now - System.Math.Max(last, sinceTick) >= StuckTicks)
+                {
+                    findings.Add(Warn("STUCK", analysis.Pawn.LabelShort, "plan " +
+                        plan.Next.Describe() + " but no decision for " +
+                        (now - System.Math.Max(last, sinceTick)) + " ticks"));
                 }
             }
             return findings;
@@ -140,6 +191,17 @@ namespace Armory.Testing
                 }
             }
 
+            // A scripted run has no player input, so every detected manual change is wrong.
+            for (int i = 0; i < decisions.Count; i++)
+            {
+                if (decisions[i].Tick >= sinceTick && decisions[i].Kind == DecisionKind.ManualPause)
+                {
+                    findings.Add(Warn("MANUAL_PAUSE", decisions[i].Colonist,
+                        "paused for a manual change to " + decisions[i].Weapon +
+                        " (no player input in a scripted run)"));
+                }
+            }
+
             // More than one action per in-game hour on average is far above a settled colony.
             int busy = System.Math.Max(6, ticks / 2500);
             foreach (KeyValuePair<string, int> pair in perPawn)
@@ -151,6 +213,31 @@ namespace Armory.Testing
                 }
             }
             return findings;
+        }
+
+        private static int CountSidearmPickups(Pawn pawn)
+        {
+            if (pawn.jobs == null)
+            {
+                return 0;
+            }
+            int count = IsSidearmPickup(pawn.jobs.curJob) ? 1 : 0;
+            if (pawn.jobs.jobQueue != null)
+            {
+                for (int i = 0; i < pawn.jobs.jobQueue.Count; i++)
+                {
+                    if (pawn.jobs.jobQueue[i] != null && IsSidearmPickup(pawn.jobs.jobQueue[i].job))
+                    {
+                        count++;
+                    }
+                }
+            }
+            return count;
+        }
+
+        private static bool IsSidearmPickup(Verse.AI.Job job)
+        {
+            return job != null && job.def != null && job.def.defName == "EquipSecondary";
         }
 
         private static int Direction(DecisionKind kind)

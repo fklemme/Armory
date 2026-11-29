@@ -8,7 +8,7 @@
     Config/ModsConfig.xml that enables Armory (and optionally Simple Sidearms).
 
     Default folder:
-      C:\Users\mail\AppData\Local\Temp\opencode\armorytest
+      %TEMP%\armory-quicktest
 
     For Simple Sidearms testing, create a second folder (e.g. armorytest-ss) with:
       ludeon.rimworld
@@ -24,7 +24,7 @@
 #>
 
 param(
-    [string]$Root = "C:\Users\mail\AppData\Local\Temp\opencode\armorytest",
+    [string]$Root = (Join-Path $env:TEMP "armory-quicktest"),
     [string]$Exe = "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorldWin64.exe",
     [int]$TimeoutSeconds = 150,
     [switch]$KeepOpen,

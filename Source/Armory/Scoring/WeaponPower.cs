@@ -106,11 +106,6 @@ namespace Armory
             public float Warmup;
             public float Cooldown;
 
-            public bool HasAccuracy
-            {
-                get { return IsRanged; }
-            }
-
             public string AccuracyText
             {
                 get

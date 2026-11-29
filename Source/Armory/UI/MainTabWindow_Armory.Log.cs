@@ -142,13 +142,13 @@ namespace Armory
                 case DecisionKind.EquipHand:
                     return "Equip hand weapon";
                 // Sidearm pickups are recorded when the job is queued, not completed.
-                case DecisionKind.EquipBackup:
+                case DecisionKind.EquipSidearmOne:
                     return "Queue Sidearm 1";
                 case DecisionKind.EquipSidearmTwo:
                     return "Queue Sidearm 2";
                 case DecisionKind.SkipUpgrade:
                     return "Skip upgrade";
-                case DecisionKind.DropBackup:
+                case DecisionKind.DropForUpgrade:
                     return "Drop sidearm";
                 case DecisionKind.DropExtraSidearm:
                     return "Drop extra sidearm";
@@ -158,7 +158,7 @@ namespace Armory
                     return "Remember SS sidearm";
                 case DecisionKind.DropFailed:
                     return "Drop failed";
-                case DecisionKind.RestoreBackup:
+                case DecisionKind.RestoreSidearm:
                     return "Queue sidearm restore";
                 case DecisionKind.AlignSimpleSidearms:
                     return "Align SS hand";
@@ -177,13 +177,13 @@ namespace Armory
             {
                 case DecisionKind.EquipHand:
                     return ArmoryStyle.Ok;
-                case DecisionKind.EquipBackup:
+                case DecisionKind.EquipSidearmOne:
                 case DecisionKind.EquipSidearmTwo:
                 case DecisionKind.AlignSimpleSidearms:
                 case DecisionKind.RememberSidearm:
                 case DecisionKind.ReclaimDropped:
                     return new Color(0.72f, 0.84f, 0.95f);
-                case DecisionKind.DropBackup:
+                case DecisionKind.DropForUpgrade:
                 case DecisionKind.DropExtraSidearm:
                 case DecisionKind.ForgetSidearmMemory:
                     return new Color(0.7f, 0.8f, 0.9f);

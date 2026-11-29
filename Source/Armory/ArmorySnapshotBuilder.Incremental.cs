@@ -178,15 +178,15 @@ namespace Armory
                     }
                     WeaponAnalysis row = rows[sidearm.Weapon];
 
-                    if (sidearm.Score > row.BestAnyBackupScore)
+                    if (sidearm.Score > row.BestAnySidearmOneScore)
                     {
-                        row.BestAnyBackupScore = sidearm.Score;
-                        row.BestAnyBackupPawn = analysis;
+                        row.BestAnySidearmOneScore = sidearm.Score;
+                        row.BestAnySidearmOnePawn = analysis;
                     }
-                    if (sidearm.Ready && sidearm.Score > row.BestBackupScore)
+                    if (sidearm.Ready && sidearm.Score > row.BestSidearmOneScore)
                     {
-                        row.BestBackupScore = sidearm.Score;
-                        row.BestBackupPawn = analysis;
+                        row.BestSidearmOneScore = sidearm.Score;
+                        row.BestSidearmOnePawn = analysis;
                     }
                 }
 
@@ -224,7 +224,7 @@ namespace Armory
                     {
                         row.Status = "Hand";
                     }
-                    else if (row.BestBackupPawn != null)
+                    else if (row.BestSidearmOnePawn != null)
                     {
                         row.Status = "Sidearm 1";
                     }
@@ -236,7 +236,7 @@ namespace Armory
                     {
                         row.Status = "Hand (blocked)";
                     }
-                    else if (row.BestAnyBackupPawn != null)
+                    else if (row.BestAnySidearmOnePawn != null)
                     {
                         row.Status = "Sidearm 1 (blocked)";
                     }
@@ -262,7 +262,7 @@ namespace Armory
         /// Incremental Upgrades demand build. It runs only while the Upgrades tab asks
         /// for it, and publishes into the snapshot only when every pawn has been scored.
         /// </summary>
-        public sealed class DemandBuildJob
+        public sealed class UpgradeBuildJob
         {
             private readonly Dictionary<WeaponVariantKey, int> owned =
                 new Dictionary<WeaponVariantKey, int>();
@@ -272,8 +272,8 @@ namespace Armory
                 new Dictionary<WeaponVariantKey, ThingWithComps>();
             private readonly List<WeaponVariant> craftVariants = new List<WeaponVariant>();
             private readonly List<WeaponVariant> researchVariants = new List<WeaponVariant>();
-            private readonly Dictionary<WeaponVariantKey, DemandRow> rows =
-                new Dictionary<WeaponVariantKey, DemandRow>();
+            private readonly Dictionary<WeaponVariantKey, UpgradeRow> rows =
+                new Dictionary<WeaponVariantKey, UpgradeRow>();
             private readonly Dictionary<WeaponVariantKey, int> plannedCounts =
                 new Dictionary<WeaponVariantKey, int>();
 
@@ -292,7 +292,7 @@ namespace Armory
                 get { return complete; }
             }
 
-            public DemandBuildJob(ArmorySnapshot snapshot)
+            public UpgradeBuildJob(ArmorySnapshot snapshot)
             {
                 Snapshot = snapshot;
                 if (snapshot == null)
@@ -338,7 +338,7 @@ namespace Armory
                     }
 
                     PawnAnalysis pawn = Snapshot.Pawns[pawnIndex++];
-                    if (!IsDemandEligible(pawn, minimumAge))
+                    if (!IsUpgradeEligible(pawn, minimumAge))
                     {
                         continue;
                     }
@@ -362,18 +362,18 @@ namespace Armory
                             plannedCounts, variety, assignedVariants);
                     }
 
-                    // Backups need SS's per-pawn memory; without it there is no managed
+                    // Sidearms need SS's per-pawn memory; without it there is no managed
                     // Sidearm slot, even though the hand slot is still typed.
                     if (!pawn.HasRole || pawn.SidearmState == null)
                     {
                         continue;
                     }
 
-                    float backupBaseline;
-                    ThingWithComps replacementBackup;
-                    TryGetReplacementBackup(pawn, out backupBaseline, out replacementBackup);
+                    float sidearmOneBaseline;
+                    ThingWithComps replacementSidearmOne;
+                    pawn.TryGetSidearmOneReplacement(out sidearmOneBaseline, out replacementSidearmOne);
                     AddSlotWants(rows, pawn, context, craftVariants, researchVariants, false,
-                        backupBaseline, threshold, LabelOf(replacementBackup),
+                        sidearmOneBaseline, threshold, LabelOf(replacementSidearmOne),
                         plannedCounts, variety, assignedVariants);
                     AddSidearmTwoWants(rows, pawn, context, craftVariants, researchVariants,
                         threshold, LabelOf(pawn.BestCarriedSidearmTwo), plannedCounts,
@@ -499,7 +499,7 @@ namespace Armory
                         continue;
                     }
 
-                    DemandRow ownedRow = CreateDemandRow(variant);
+                    UpgradeRow ownedRow = CreateUpgradeRow(variant);
                     ThingWithComps actual;
                     if (bestOwned.TryGetValue(pair.Key, out actual) && actual != null)
                     {
@@ -508,28 +508,28 @@ namespace Armory
                         ownedRow.Power = WeaponPower.Get(actual, null);
                         ownedRow.Range = WeaponPower.GetRange(actual);
                     }
-                    ownedRow.Section = DemandSection.Owned;
+                    ownedRow.Section = UpgradeSection.Owned;
                     rows[pair.Key] = ownedRow;
                 }
 
-                Snapshot.Demand.Clear();
-                foreach (KeyValuePair<WeaponVariantKey, DemandRow> pair in rows)
+                Snapshot.Upgrades.Clear();
+                foreach (KeyValuePair<WeaponVariantKey, UpgradeRow> pair in rows)
                 {
-                    DemandRow row = pair.Value;
+                    UpgradeRow row = pair.Value;
                     row.Owned = CountOf(owned, pair.Key);
                     row.Forbidden = CountOf(forbidden, pair.Key);
 
                     // Keep the best option even when it is already covered, so the ideal
-                    // hand/backup is visible and not replaced by a wall of grey alternatives.
+                    // hand/sidearm is visible and not replaced by a wall of grey alternatives.
                     if (row.Need <= 0 && row.BestCount <= 0)
                     {
                         if (row.Wanted > 0 || row.Owned <= 0)
                         {
                             continue;
                         }
-                        row.Section = DemandSection.Owned;
+                        row.Section = UpgradeSection.Owned;
                     }
-                    else if (row.Section != DemandSection.Owned)
+                    else if (row.Section != UpgradeSection.Owned)
                     {
                         WeaponSource source;
                         if (WeaponCatalog.TryGet(row.Def, out source) && source != null)
@@ -546,24 +546,24 @@ namespace Armory
 
                         if (row.CraftableNow)
                         {
-                            row.Section = DemandSection.Craft;
+                            row.Section = UpgradeSection.Craft;
                         }
                         else if (row.MissingResearch != null)
                         {
                             // Research is the next step even when a trader could also supply it;
                             // the Source cell appends "buy" so the row still reads as obtainable.
-                            row.Section = DemandSection.Research;
+                            row.Section = UpgradeSection.Research;
                         }
                         else
                         {
-                            row.Section = DemandSection.Buy;
+                            row.Section = UpgradeSection.Buy;
                         }
                     }
 
-                    Snapshot.Demand.Add(row);
+                    Snapshot.Upgrades.Add(row);
                 }
 
-                Snapshot.Demand.Sort((a, b) =>
+                Snapshot.Upgrades.Sort((a, b) =>
                 {
                     int bySection = a.Section.CompareTo(b.Section);
                     if (bySection != 0)
@@ -571,7 +571,7 @@ namespace Armory
                         return bySection;
                     }
 
-                    if (a.Section == DemandSection.Owned)
+                    if (a.Section == UpgradeSection.Owned)
                     {
                         int byPower = b.Power.CompareTo(a.Power);
                         if (byPower != 0)
@@ -609,7 +609,7 @@ namespace Armory
                         StringComparison.OrdinalIgnoreCase);
                 });
 
-                Snapshot.DemandBuilt = true;
+                Snapshot.UpgradesBuilt = true;
                 complete = true;
             }
         }

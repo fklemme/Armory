@@ -245,12 +245,12 @@ namespace Armory.Testing
             switch (kind)
             {
                 case DecisionKind.EquipHand:
-                case DecisionKind.EquipBackup:
+                case DecisionKind.EquipSidearmOne:
                 case DecisionKind.EquipSidearmTwo:
-                case DecisionKind.RestoreBackup:
+                case DecisionKind.RestoreSidearm:
                 case DecisionKind.RememberSidearm:
                     return 1;
-                case DecisionKind.DropBackup:
+                case DecisionKind.DropForUpgrade:
                 case DecisionKind.DropExtraSidearm:
                 case DecisionKind.ForgetSidearmMemory:
                     return -1;

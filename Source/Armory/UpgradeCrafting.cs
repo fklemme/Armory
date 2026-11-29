@@ -6,11 +6,11 @@ using Verse;
 namespace Armory
 {
     /// <summary>
-    /// Queues a single production bill for a Demand weapon at a built work bench.
-    /// Demand itself never invents bills automatically; this only runs when the player
+    /// Queues a single production bill for an Upgrades weapon at a built work bench.
+    /// The Upgrades tab never invents bills automatically; this only runs when the player
     /// clicks the Craft button on a row.
     /// </summary>
-    public static class DemandCrafting
+    public static class UpgradeCrafting
     {
         public static bool TryAddBill(ThingDef def, Map map, out string message)
         {

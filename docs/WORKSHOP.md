@@ -1,39 +1,9 @@
 # Steam Workshop release copy and checklist
 
-Status: **0.12.4 development build**. The Workshop item was created with 0.9.2
-and updated to 0.10.8 on 21 November 2026; its page is being made public.
-0.12.4 is not uploaded yet. 0.12.4 is a management safety pass: no automation
-from stale analysis, manual pauses also cover sidearms, stricter ownership and
-cargo checks, and consistent Sidearm 2 coverage, demand and UI wording. Any remaining Steam automated content check is
-external. 0.12.3 shows the real post-drop sidearm blocker and fixes extra-sidearm
-cleanup that could cause a drop/restore loop. 0.12.2 excludes Pick Up And Haul
-cargo from sidearm planning and drops,
-and repairs carried sidearms whose Simple Sidearms memory was lost. 0.12.1 adds
-blocked Sidearm 2 clarity and cleans up extra melee and non-weapon Simple
-Sidearms sidearms. 0.12.0 aligns Simple Sidearms' per-pawn
-default ranged / preferred melee weapon with Armory's hand, so the white default
-dots and equipped-first gizmo icon match the Hand slot. It also moves the
-expensive Upgrades demand calculation out of the normal refresh path, builds
-snapshots incrementally over frames, and caps refresh frequency in real time.
-0.11.0 added full sidearm loadouts
-with Hand, Sidearm 1 and optional ranged Sidearm 2 management. 0.10.0 added
-typed hands,
-passion-based role assignment and automatic hand-type alignment; 0.10.1
-polished the UI and list limits; 0.10.2 hardens backup management and
-unusable-backup baselines; 0.10.3 adds double-click map jumps; 0.10.4 adds
-weapon comparison, material-specific upgrade variants and role filters; 0.10.5
-polishes the accuracy columns and table widths; 0.10.6 shows accuracy as
-percentages and costs as icon/count groups; 0.10.7 names Armory-created bills;
-0.10.8 stops resting pawns from accumulating duplicate pickup jobs; 0.10.9
-adds base market value columns; 0.10.10 moves Value second and polishes the
-Weapons detail pane; 0.10.11 fixes blocked-reason spacing; 0.11.0 adds sidearm
-loadouts, duplicate cleanup and multi-line Colonists rows; 0.11.1 adds
-left-over-sidearm cleanup and persistent diagnostics; 0.12.0 aligns Simple
-Sidearms' hand preference with Armory; 0.12.1 clarifies blocked Sidearm 2 rows
-and cleans extra melee / non-weapon SS sidearms; 0.12.2 excludes Pick Up And Haul
-cargo and repairs missing SS sidearm memory; 0.12.3 fixes misleading drop-first
-upgrade labels and redundant Sidearm 2 cleanup. Test locally before
-uploading an update. Do not bump to 1.0 yet.
+Status: the Workshop item was created with 0.9.2 and updated to 0.10.8 on
+21 November 2026; 0.12.4 and later are not uploaded yet. What changed since is in
+[`CHANGELOG.md`](../CHANGELOG.md). Test locally before uploading an update. Do not
+bump to 1.0 yet.
 
 - Workshop: https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224
 - Source and issues: https://github.com/fklemme/Armory
@@ -108,20 +78,19 @@ After the upload:
 - For a true subscriber test, temporarily move the local release copy out of
   `RimWorld\Mods` (or use a separate RimWorld install/Steam account), restart,
   and load a colony with only the Workshop copy active.
-- Check the mod icon, banner, tabs, version `0.12.4`, default-on automation,
-  colonist-bar order, the `Best vs current` column, the `Change type` /
-  `Change range` buttons, the Weapons percentage accuracy columns/role filters,
-  the material-specific Upgrades rows/icon costs, and that Crafted bills are
-  named `Armory: …`.
-- Let a colonist with a pending backup pickup rest for several planner cycles
+- Check the mod icon, banner, tabs and version (`About.xml`), default-on
+  automation, colonist-bar order, the plan banner and slot cards, the **Type** /
+  **Range** menus, the Weapons role filters, the material-specific Upgrades rows
+  with icon costs, and that crafted bills are named `Armory: ...`.
+- Let a colonist with a pending sidearm pickup rest for several planner cycles
   and verify the queue never holds more than one `EquipSecondary` job. After
-  waking, exactly one backup should be added.
+  waking, exactly one sidearm should be added.
 - Test the automatic hand type with and without Simple Sidearms:
   - without SS, a clear shooter holding a melee weapon should be marked
-    `switch type` and the planner should queue a ranged weapon;
+    as a type switch and the planner should queue a ranged weapon;
   - a pawn with higher melee passion, Brawler, a shield belt or a bonded melee
     weapon should resolve as melee instead;
-  - `Change type` should persist across save/load and immediately rebuild the
+  - the **Type** menu choice should persist across save/load and immediately rebuild the
     recommendations.
 - Test once with Simple Sidearms loaded and once without it: Simple Sidearms is
   optional and must never become a hard dependency.
@@ -146,9 +115,10 @@ When the private test passes, set the item to **Public**.
 
 ## Workshop screenshots
 
-Current gallery source: `docs/screenshots/` (1920x1080, 16:9, UI scale 1.25;
-refreshed for 0.12.0 with the Value column and sidearm layout). Upload in this
-order:
+Current gallery source: `docs/screenshots/` (1920x1080, 16:9, UI scale 1.25).
+They still show the 0.12.0 layout; retake them with
+`tools/Test-Armory.ps1 -Capture ... -Width 1920 -Height 1080 -UiScale 1.25` before
+the next upload. Upload in this order:
 
 1. [`1_colonists.jpg`](screenshots/1_colonists.jpg) - Colonists tab: Hand, Sidearm 1, Sidearm 2, role, status and ranked alternatives.
 2. [`2_weapons.jpg`](screenshots/2_weapons.jpg) - Weapons tab: Value, DPS, AP, per-range accuracy and the best colonist.
@@ -186,7 +156,8 @@ Thanks to the creators of Auto Arm, Equipment Manager, and Quartermaster for the
 
 ## Update checklist for future versions
 
-1. Bump `modVersion` in `About.xml` (and README/HANDOFF).
+1. Bump `modVersion` in `About.xml`, the README version line, `docs/HANDOFF.md`
+   and add a `CHANGELOG.md` entry.
 2. Run `Publish-Armory.ps1 -Prepare`.
 3. Upload with **Update on Steam Workshop**.
 4. Paste the current description from **Suggested Workshop description** on

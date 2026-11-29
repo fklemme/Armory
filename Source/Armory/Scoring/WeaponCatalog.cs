@@ -254,7 +254,7 @@ namespace Armory
                 CompQuality quality = probe.TryGetComp<CompQuality>();
                 if (quality != null)
                 {
-                    // Demand is about "what would an ordinary new copy do", so do not
+                    // Upgrades are about "what would an ordinary new copy do", so do not
                     // inherit whatever quality the maker happened to produce.
                     quality.SetQuality(QualityCategory.Normal, null);
                 }

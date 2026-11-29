@@ -9,8 +9,8 @@ namespace Armory
 {
     public partial class MainTabWindow_Armory
     {
-        /// <summary>Fixed column layout shared by the Demand header and rows.</summary>
-        private struct DemandColumns
+        /// <summary>Fixed column layout shared by the Upgrades header and rows.</summary>
+        private struct UpgradeColumns
         {
             public const float PowerWidth = 50f;
             public const float RangeWidth = 42f;
@@ -41,9 +41,9 @@ namespace Armory
             public float GainX;
             public float SourceX;
 
-            public static DemandColumns For(float rowWidth)
+            public static UpgradeColumns For(float rowWidth)
             {
-                DemandColumns columns = new DemandColumns();
+                UpgradeColumns columns = new UpgradeColumns();
                 columns.SourceX = rowWidth - 4f - SourceWidth;
                 columns.GainX = columns.SourceX - Gap - GainWidth;
                 columns.NeedX = columns.GainX - Gap - NeedWidth;
@@ -61,7 +61,7 @@ namespace Armory
             }
         }
 
-        private void DrawDemand(Rect area, ArmorySnapshot snapshot)
+        private void DrawUpgrades(Rect area, ArmorySnapshot snapshot)
         {
             Map map = Find.CurrentMap;
             ArmoryMapComponent component = map == null
@@ -69,10 +69,10 @@ namespace Armory
                 : map.GetComponent<ArmoryMapComponent>();
             if (component != null)
             {
-                component.EnsureDemand(snapshot);
+                component.EnsureUpgrades(snapshot);
             }
             bool demandPending = component != null &&
-                                 (component.DemandUpdating || component.SnapshotUpdating);
+                                 (component.UpgradesUpdating || component.SnapshotUpdating);
 
             Widgets.DrawBoxSolid(area, ArmoryStyle.Panel);
             Rect inner = area.ContractedBy(8f);
@@ -89,15 +89,15 @@ namespace Armory
                 demandScroll = Vector2.zero;
             }
             Widgets.CheckboxLabeled(new Rect(inner.xMax - 124f, inner.y + 21f, 124f, 24f),
-                "Show owned", ref showOwnedDemand);
+                "Show owned", ref showOwnedUpgrades);
             TooltipHandler.TipRegion(new Rect(inner.xMax - 124f, inner.y + 21f, 124f, 24f),
                 "Also list owned material variants in an Owned section, so craft rows can be compared with what you already have. Owned rows are shown regardless of the role filter.");
             Text.WordWrap = previousWrap;
 
-            BuildDemandView(snapshot);
+            BuildUpgradeView(snapshot);
             if (demandView.Count == 0)
             {
-                string message = snapshot.Demand.Count == 0
+                string message = snapshot.Upgrades.Count == 0
                     ? (demandPending
                         ? "Calculating upgrade demand..."
                         : (WeaponCatalog.HasObtainable
@@ -114,21 +114,21 @@ namespace Armory
             Rect scrollRect = new Rect(inner.x, headerY + HeaderHeight, inner.width,
                 Mathf.Max(40f, inner.yMax - (headerY + HeaderHeight)));
             float rowWidth = scrollRect.width - 20f;
-            DemandColumns columns = DemandColumns.For(rowWidth);
-            DrawDemandHeader(new Rect(inner.x, headerY, rowWidth, HeaderHeight), columns);
+            UpgradeColumns columns = UpgradeColumns.For(rowWidth);
+            DrawUpgradeHeader(new Rect(inner.x, headerY, rowWidth, HeaderHeight), columns);
 
             float contentHeight = 0f;
-            DemandSection lastSection = (DemandSection)(-1);
+            UpgradeSection lastSection = (UpgradeSection)(-1);
             for (int i = 0; i < demandView.Count; i++)
             {
-                DemandRow row = demandView[i];
+                UpgradeRow row = demandView[i];
                 if (row.Section != lastSection)
                 {
                     contentHeight += 28f;
                     lastSection = row.Section;
                 }
                 contentHeight += RowHeight;
-                if (IsExpandedDemand(row))
+                if (IsExpandedUpgrade(row))
                 {
                     contentHeight += row.Wants.Count * 20f;
                 }
@@ -138,13 +138,13 @@ namespace Armory
                 new Rect(0f, 0f, rowWidth, contentHeight + 4f));
 
             float cursor = 0f;
-            lastSection = (DemandSection)(-1);
+            lastSection = (UpgradeSection)(-1);
             for (int i = 0; i < demandView.Count; i++)
             {
-                DemandRow row = demandView[i];
+                UpgradeRow row = demandView[i];
                 if (row.Section != lastSection)
                 {
-                    SectionHeader(ref cursor, rowWidth, DemandSectionTitle(row.Section));
+                    SectionHeader(ref cursor, rowWidth, UpgradeSectionTitle(row.Section));
                     lastSection = row.Section;
                 }
 
@@ -152,29 +152,29 @@ namespace Armory
                 Widgets.DrawHighlightIfMouseover(rowRect);
 
                 Rect craftButton = new Rect(
-                    columns.SourceX + DemandColumns.SourceWidth - DemandColumns.CraftButtonWidth,
-                    cursor + 2f, DemandColumns.CraftButtonWidth, RowHeight - 4f);
+                    columns.SourceX + UpgradeColumns.SourceWidth - UpgradeColumns.CraftButtonWidth,
+                    cursor + 2f, UpgradeColumns.CraftButtonWidth, RowHeight - 4f);
                 bool showCraft = row.CanCraft;
                 Rect rowClickRect = new Rect(rowRect.x, rowRect.y,
-                    rowRect.width - (showCraft ? DemandColumns.CraftButtonWidth + 4f : 0f),
+                    rowRect.width - (showCraft ? UpgradeColumns.CraftButtonWidth + 4f : 0f),
                     rowRect.height);
                 if (Widgets.ButtonInvisible(rowClickRect))
                 {
-                    if (IsExpandedDemand(row))
+                    if (IsExpandedUpgrade(row))
                     {
-                        expandedDemandDef = null;
-                        expandedDemandStuff = null;
+                        expandedUpgradeDef = null;
+                        expandedUpgradeStuff = null;
                     }
                     else
                     {
-                        expandedDemandDef = row.Def;
-                        expandedDemandStuff = row.Stuff;
+                        expandedUpgradeDef = row.Def;
+                        expandedUpgradeStuff = row.Stuff;
                     }
                 }
 
                 Color needColor = row.Need <= 0
                     ? ArmoryStyle.Ok
-                    : row.Section == DemandSection.Craft
+                    : row.Section == UpgradeSection.Craft
                         ? new Color(1f, 0.68f, 0.5f)
                         : new Color(0.78f, 0.72f, 0.62f);
 
@@ -183,8 +183,8 @@ namespace Armory
                 {
                     DrawBestStar(new Rect(columns.WeaponX + 2f, cursor + 5f, 16f, 16f));
                 }
-                DrawCell(new Rect(columns.WeaponX + DemandColumns.BestMarkerWidth, cursor,
-                        columns.WeaponWidth - DemandColumns.BestMarkerWidth, RowHeight),
+                DrawCell(new Rect(columns.WeaponX + UpgradeColumns.BestMarkerWidth, cursor,
+                        columns.WeaponWidth - UpgradeColumns.BestMarkerWidth, RowHeight),
                     row.Label, TextAnchor.MiddleLeft, GameFont.Small, Color.white);
                 if (row.BestCount > 0)
                 {
@@ -195,33 +195,33 @@ namespace Armory
                 }
                 else
                 {
-                    TooltipHandler.TipRegion(weaponCell, row.Section == DemandSection.Owned
+                    TooltipHandler.TipRegion(weaponCell, row.Section == UpgradeSection.Owned
                         ? "Owned copy shown for comparison. Enable Show owned to keep this section visible."
                         : "An upgrade, but not the best option in this section for any colonist.");
                 }
 
-                Rect valueCell = new Rect(columns.ValueX, cursor, DemandColumns.ValueWidth, RowHeight);
+                Rect valueCell = new Rect(columns.ValueX, cursor, UpgradeColumns.ValueWidth, RowHeight);
                 DrawCell(valueCell, MarketValueText(row.MarketValue), TextAnchor.MiddleRight,
                     GameFont.Small, new Color(0.88f, 0.85f, 0.68f));
-                TipCell(valueCell, row.Section == DemandSection.Owned
+                TipCell(valueCell, row.Section == UpgradeSection.Owned
                     ? "Base market value in silver for this owned copy, before negotiator skill and buy/sell multipliers."
                     : "Base market value in silver for one normal-quality copy. Actual crafted quality raises or lowers it. Before negotiator skill and buy/sell multipliers.");
 
-                DrawCell(new Rect(columns.PowerX, cursor, DemandColumns.PowerWidth, RowHeight),
+                DrawCell(new Rect(columns.PowerX, cursor, UpgradeColumns.PowerWidth, RowHeight),
                     row.Power.ToString("0"), TextAnchor.MiddleRight, GameFont.Small,
                     new Color(0.82f, 0.82f, 0.82f));
-                Rect rangeCell = new Rect(columns.RangeX, cursor, DemandColumns.RangeWidth, RowHeight);
+                Rect rangeCell = new Rect(columns.RangeX, cursor, UpgradeColumns.RangeWidth, RowHeight);
                 DrawCell(rangeCell, RangeText(row.Range), TextAnchor.MiddleRight, GameFont.Small,
                     new Color(0.72f, 0.82f, 0.92f));
                 TooltipHandler.TipRegion(rangeCell, "Maximum firing range in tiles.");
 
-                Rect costCell = new Rect(columns.CostX, cursor, DemandColumns.CostWidth, RowHeight);
-                DrawDemandCost(costCell, row, snapshot.Map);
+                Rect costCell = new Rect(columns.CostX, cursor, UpgradeColumns.CostWidth, RowHeight);
+                DrawUpgradeCost(costCell, row, snapshot.Map);
 
-                Rect scoreCell = new Rect(columns.ScoreX, cursor, DemandColumns.ScoreWidth, RowHeight);
+                Rect scoreCell = new Rect(columns.ScoreX, cursor, UpgradeColumns.ScoreWidth, RowHeight);
                 float shownScore = demandRoleFilter == RoleFilter.All
                     ? row.TotalScore
-                    : DemandRoleScore(row, demandRoleFilter);
+                    : UpgradeRoleScore(row, demandRoleFilter);
                 DrawCell(scoreCell, shownScore.ToString("0"), TextAnchor.MiddleRight, GameFont.Small,
                     new Color(0.9f, 0.86f, 0.7f));
                 TooltipHandler.TipRegion(scoreCell,
@@ -230,21 +230,21 @@ namespace Armory
                         : "Range-aware expected value from " + RoleFilterLabel(demandRoleFilter) +
                           " colonists only. Switch to All to see the total across every interested colonist.");
 
-                Rect slotCell = new Rect(columns.SlotX, cursor, DemandColumns.SlotWidth, RowHeight);
+                Rect slotCell = new Rect(columns.SlotX, cursor, UpgradeColumns.SlotWidth, RowHeight);
                 DrawCell(slotCell, SlotText(row), TextAnchor.MiddleLeft, GameFont.Small,
                     SlotColor(row));
                 TipCell(slotCell, SlotTooltip(row));
-                DrawCell(new Rect(columns.WantedX, cursor, DemandColumns.WantedWidth, RowHeight),
+                DrawCell(new Rect(columns.WantedX, cursor, UpgradeColumns.WantedWidth, RowHeight),
                     row.Wanted.ToString(), TextAnchor.MiddleRight);
-                DrawCell(new Rect(columns.OwnedX, cursor, DemandColumns.OwnedWidth, RowHeight),
+                DrawCell(new Rect(columns.OwnedX, cursor, UpgradeColumns.OwnedWidth, RowHeight),
                     OwnedText(row), TextAnchor.MiddleRight, GameFont.Small,
                     row.Forbidden > 0 ? ArmoryStyle.Warn : Color.white);
-                Rect ownedCell = new Rect(columns.OwnedX, cursor, DemandColumns.OwnedWidth, RowHeight);
+                Rect ownedCell = new Rect(columns.OwnedX, cursor, UpgradeColumns.OwnedWidth, RowHeight);
                 TipCell(ownedCell, row.Forbidden > 0
                     ? string.Format("{0} owned copies of this material, including {1} forbidden. Forbidden copies count as owned but cannot be used until you unforbid them.", row.Owned, row.Forbidden)
                     : string.Format("{0} owned copies of this material.", row.Owned));
 
-                Rect needCell = new Rect(columns.NeedX, cursor, DemandColumns.NeedWidth, RowHeight);
+                Rect needCell = new Rect(columns.NeedX, cursor, UpgradeColumns.NeedWidth, RowHeight);
                 DrawCell(needCell, row.Need <= 0 ? "enough" : row.Need.ToString(),
                     TextAnchor.MiddleRight, GameFont.Small, needColor);
                 if (row.Need <= 0)
@@ -279,12 +279,12 @@ namespace Armory
                     TooltipHandler.TipRegion(needCell, tip);
                 }
 
-                DrawCell(new Rect(columns.GainX, cursor, DemandColumns.GainWidth, RowHeight),
+                DrawCell(new Rect(columns.GainX, cursor, UpgradeColumns.GainWidth, RowHeight),
                     GainText(row, demandRoleFilter), TextAnchor.MiddleRight, GameFont.Small,
                     ArmoryStyle.Ok);
                 Rect sourceTextRect = new Rect(columns.SourceX, cursor,
-                    DemandColumns.SourceWidth -
-                    (showCraft ? DemandColumns.CraftButtonWidth + 4f : 0f), RowHeight);
+                    UpgradeColumns.SourceWidth -
+                    (showCraft ? UpgradeColumns.CraftButtonWidth + 4f : 0f), RowHeight);
                 DrawCell(sourceTextRect, SourceText(row), TextAnchor.MiddleLeft, GameFont.Small,
                     SourceColor(row));
                 TipCell(sourceTextRect, SourceText(row));
@@ -292,7 +292,7 @@ namespace Armory
                 {
                     if (Widgets.ButtonText(craftButton, "Craft"))
                     {
-                        DemandCrafting.TryAddBill(row.Def, row.Stuff, snapshot.Map, out _);
+                        UpgradeCrafting.TryAddBill(row.Def, row.Stuff, snapshot.Map, out _);
                     }
                     TooltipHandler.TipRegion(craftButton,
                         (string.IsNullOrEmpty(row.CostTooltip) ? string.Empty : row.CostTooltip + "\n") +
@@ -303,7 +303,7 @@ namespace Armory
 
                 cursor += RowHeight;
 
-                if (IsExpandedDemand(row))
+                if (IsExpandedUpgrade(row))
                 {
                     for (int j = 0; j < row.Wants.Count; j++)
                     {
@@ -316,9 +316,9 @@ namespace Armory
             Widgets.EndScrollView();
         }
 
-        private static void DrawDemandCost(Rect cell, DemandRow row, Map map)
+        private static void DrawUpgradeCost(Rect cell, UpgradeRow row, Map map)
         {
-            if (row.Section == DemandSection.Owned)
+            if (row.Section == UpgradeSection.Owned)
             {
                 DrawCell(cell, "-", TextAnchor.MiddleRight, GameFont.Tiny,
                     ArmoryStyle.ColumnHeader);
@@ -390,21 +390,21 @@ namespace Armory
             TipCell(cell, costTip);
         }
 
-        private void BuildDemandView(ArmorySnapshot snapshot)
+        private void BuildUpgradeView(ArmorySnapshot snapshot)
         {
             demandView.Clear();
-            for (int i = 0; i < snapshot.Demand.Count; i++)
+            for (int i = 0; i < snapshot.Upgrades.Count; i++)
             {
-                DemandRow row = snapshot.Demand[i];
-                if (row.Section == DemandSection.Owned)
+                UpgradeRow row = snapshot.Upgrades[i];
+                if (row.Section == UpgradeSection.Owned)
                 {
-                    if (showOwnedDemand)
+                    if (showOwnedUpgrades)
                     {
                         demandView.Add(row);
                     }
                     continue;
                 }
-                if (!DemandMatchesRole(row, demandRoleFilter))
+                if (!UpgradeMatchesRole(row, demandRoleFilter))
                 {
                     continue;
                 }
@@ -420,8 +420,8 @@ namespace Armory
                     {
                         return bySection;
                     }
-                    int byRole = DemandRoleScore(b, demandRoleFilter)
-                        .CompareTo(DemandRoleScore(a, demandRoleFilter));
+                    int byRole = UpgradeRoleScore(b, demandRoleFilter)
+                        .CompareTo(UpgradeRoleScore(a, demandRoleFilter));
                     if (byRole != 0)
                     {
                         return byRole;
@@ -434,7 +434,7 @@ namespace Armory
             }
         }
 
-        private static bool DemandMatchesRole(DemandRow row, RoleFilter filter)
+        private static bool UpgradeMatchesRole(UpgradeRow row, RoleFilter filter)
         {
             if (filter == RoleFilter.All)
             {
@@ -451,7 +451,7 @@ namespace Armory
             return false;
         }
 
-        private static float DemandRoleScore(DemandRow row, RoleFilter filter)
+        private static float UpgradeRoleScore(UpgradeRow row, RoleFilter filter)
         {
             if (filter == RoleFilter.All)
             {
@@ -469,10 +469,10 @@ namespace Armory
             return score;
         }
 
-        private bool IsExpandedDemand(DemandRow row)
+        private bool IsExpandedUpgrade(UpgradeRow row)
         {
-            return row != null && expandedDemandDef == row.Def &&
-                   expandedDemandStuff == row.Stuff;
+            return row != null && expandedUpgradeDef == row.Def &&
+                   expandedUpgradeStuff == row.Stuff;
         }
 
         private static Texture2D bestStar;
@@ -502,95 +502,95 @@ namespace Armory
             GUI.color = previous;
         }
 
-        private static void DrawDemandHeader(Rect rect, DemandColumns columns)
+        private static void DrawUpgradeHeader(Rect rect, UpgradeColumns columns)
         {
             Color color = ArmoryStyle.Muted;
-            DrawCell(new Rect(rect.x + columns.WeaponX + DemandColumns.BestMarkerWidth, rect.y,
-                    columns.WeaponWidth - DemandColumns.BestMarkerWidth, rect.height),
+            DrawCell(new Rect(rect.x + columns.WeaponX + UpgradeColumns.BestMarkerWidth, rect.y,
+                    columns.WeaponWidth - UpgradeColumns.BestMarkerWidth, rect.height),
                 "Weapon", TextAnchor.MiddleLeft, GameFont.Tiny, color);
-            Rect valueRect = new Rect(rect.x + columns.ValueX, rect.y, DemandColumns.ValueWidth,
+            Rect valueRect = new Rect(rect.x + columns.ValueX, rect.y, UpgradeColumns.ValueWidth,
                 rect.height);
             DrawCell(valueRect, "Value", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(valueRect,
                 "Base market value in silver per copy, before negotiator skill and buy/sell multipliers. Craft, Research and Buy rows assume normal quality; Owned rows use the actual best copy.");
-            Rect powerRect = new Rect(rect.x + columns.PowerX, rect.y, DemandColumns.PowerWidth,
+            Rect powerRect = new Rect(rect.x + columns.PowerX, rect.y, UpgradeColumns.PowerWidth,
                 rect.height);
             DrawCell(powerRect, "Power", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(powerRect,
                 "Base strength before range and colonist fit. Craft, Research and Buy rows assume normal quality; Owned rows use the actual best copy. Score is the range-aware value used for sorting.");
-            Rect rangeRect = new Rect(rect.x + columns.RangeX, rect.y, DemandColumns.RangeWidth,
+            Rect rangeRect = new Rect(rect.x + columns.RangeX, rect.y, UpgradeColumns.RangeWidth,
                 rect.height);
             DrawCell(rangeRect, "Range", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(rangeRect, "Maximum firing range in tiles.");
-            Rect costRect = new Rect(rect.x + columns.CostX, rect.y, DemandColumns.CostWidth,
+            Rect costRect = new Rect(rect.x + columns.CostX, rect.y, UpgradeColumns.CostWidth,
                 rect.height);
             DrawCell(costRect, "Cost", TextAnchor.MiddleLeft, GameFont.Tiny, color);
             TooltipHandler.TipRegion(costRect,
                 "Per-copy ingredients as icons with x counts. An orange count means stock cannot cover all needed copies; you can still queue the bill. Hover for the full ingredient list, current stock and total for the needed copies.");
-            Rect scoreRect = new Rect(rect.x + columns.ScoreX, rect.y, DemandColumns.ScoreWidth,
+            Rect scoreRect = new Rect(rect.x + columns.ScoreX, rect.y, UpgradeColumns.ScoreWidth,
                 rect.height);
             DrawCell(scoreRect, "Score", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(scoreRect,
                 "Expected range-aware value for the colonists who want it: effective DPS at each colonist's preferred distance, multiplied by fit and variety. Rows are sorted by this inside each section.");
-            Rect slotRect = new Rect(rect.x + columns.SlotX, rect.y, DemandColumns.SlotWidth,
+            Rect slotRect = new Rect(rect.x + columns.SlotX, rect.y, UpgradeColumns.SlotWidth,
                 rect.height);
             DrawCell(slotRect, "Slot", TextAnchor.MiddleLeft, GameFont.Tiny, color);
             TooltipHandler.TipRegion(slotRect,
                 "Where the weapon is wanted: Hand, Sidearm 1, Sidearm 2, or several. Hover a slot for counts; expand a row to see each colonist.");
-            Rect wantRect = new Rect(rect.x + columns.WantedX, rect.y, DemandColumns.WantedWidth,
+            Rect wantRect = new Rect(rect.x + columns.WantedX, rect.y, UpgradeColumns.WantedWidth,
                 rect.height);
             DrawCell(wantRect, "Wanted by", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(wantRect,
                 "Number of colonists who would improve with this weapon. A colonist can appear in several rows; each row is an independent option.");
-            Rect ownedRect = new Rect(rect.x + columns.OwnedX, rect.y, DemandColumns.OwnedWidth,
+            Rect ownedRect = new Rect(rect.x + columns.OwnedX, rect.y, UpgradeColumns.OwnedWidth,
                 rect.height);
             DrawCell(ownedRect, "Owned", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(ownedRect,
                 "Total owned copies, including forbidden copies. Forbidden stock counts as owned but cannot be used until you unforbid it.");
-            Rect needRect = new Rect(rect.x + columns.NeedX, rect.y, DemandColumns.NeedWidth,
+            Rect needRect = new Rect(rect.x + columns.NeedX, rect.y, UpgradeColumns.NeedWidth,
                 rect.height);
             DrawCell(needRect, "Needed", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(needRect,
                 "Copies still missing after counting owned weapons that are not forbidden. Unforbid stock before crafting more.");
-            Rect gainRect = new Rect(rect.x + columns.GainX, rect.y, DemandColumns.GainWidth,
+            Rect gainRect = new Rect(rect.x + columns.GainX, rect.y, UpgradeColumns.GainWidth,
                 rect.height);
             DrawCell(gainRect, "Gain", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(gainRect,
                 "Improvement over the current weapon. 'new slot' means the colonist has no weapon in that slot yet; 'switch type' means they hold the other hand type. The row value is the average; expand the row to see each colonist.");
             Rect sourceRect = new Rect(rect.x + columns.SourceX, rect.y,
-                DemandColumns.SourceWidth, rect.height);
+                UpgradeColumns.SourceWidth, rect.height);
             DrawCell(sourceRect, "Source", TextAnchor.MiddleLeft, GameFont.Tiny, color);
             TooltipHandler.TipRegion(sourceRect,
                 "Craft: the best built bench, or the best unlocked bench if none is built yet. Research: the named project unlocks it. Buy: a trader is the only source. Owned: an existing copy shown by Show owned. Craft rows with a built bench also show a Craft button that creates one 1x bill for that row's material.");
         }
 
-        private static string DemandSectionTitle(DemandSection section)
+        private static string UpgradeSectionTitle(UpgradeSection section)
         {
             switch (section)
             {
-                case DemandSection.Research:
+                case UpgradeSection.Research:
                     return "Research";
-                case DemandSection.Buy:
+                case UpgradeSection.Buy:
                     return "Buy";
-                case DemandSection.Owned:
+                case UpgradeSection.Owned:
                     return "Owned";
                 default:
                     return "Craft";
             }
         }
 
-        private static string OwnedText(DemandRow row)
+        private static string OwnedText(UpgradeRow row)
         {
             return row.Owned.ToString();
         }
 
-        private static string SlotText(DemandRow row)
+        private static string SlotText(UpgradeRow row)
         {
-            if (row.Section == DemandSection.Owned || row.Wanted <= 0)
+            if (row.Section == UpgradeSection.Owned || row.Wanted <= 0)
             {
                 return "-";
             }
-            int kinds = (row.WantedHand > 0 ? 1 : 0) + (row.WantedBackup > 0 ? 1 : 0) +
+            int kinds = (row.WantedHand > 0 ? 1 : 0) + (row.WantedSidearmOne > 0 ? 1 : 0) +
                         (row.WantedSidearmTwo > 0 ? 1 : 0);
             if (kinds > 1)
             {
@@ -600,16 +600,16 @@ namespace Armory
             {
                 return "Hand";
             }
-            return row.WantedBackup > 0 ? "Sidearm 1" : "Sidearm 2";
+            return row.WantedSidearmOne > 0 ? "Sidearm 1" : "Sidearm 2";
         }
 
-        private static Color SlotColor(DemandRow row)
+        private static Color SlotColor(UpgradeRow row)
         {
-            if (row.Section == DemandSection.Owned || row.Wanted <= 0)
+            if (row.Section == UpgradeSection.Owned || row.Wanted <= 0)
             {
                 return ArmoryStyle.ColumnHeader;
             }
-            int kinds = (row.WantedHand > 0 ? 1 : 0) + (row.WantedBackup > 0 ? 1 : 0) +
+            int kinds = (row.WantedHand > 0 ? 1 : 0) + (row.WantedSidearmOne > 0 ? 1 : 0) +
                         (row.WantedSidearmTwo > 0 ? 1 : 0);
             if (kinds > 1)
             {
@@ -618,32 +618,32 @@ namespace Armory
             return row.WantedHand > 0 ? ArmoryStyle.Ok : ArmoryStyle.Ok;
         }
 
-        private static string SlotTooltip(DemandRow row)
+        private static string SlotTooltip(UpgradeRow row)
         {
-            if (row.Section == DemandSection.Owned || row.Wanted <= 0)
+            if (row.Section == UpgradeSection.Owned || row.Wanted <= 0)
             {
                 return "Owned copy shown for comparison; no colonist has this variant as a needed upgrade.";
             }
-            int kinds = (row.WantedHand > 0 ? 1 : 0) + (row.WantedBackup > 0 ? 1 : 0) +
+            int kinds = (row.WantedHand > 0 ? 1 : 0) + (row.WantedSidearmOne > 0 ? 1 : 0) +
                         (row.WantedSidearmTwo > 0 ? 1 : 0);
             if (kinds > 1)
             {
                 return string.Format(
                     "Wanted for {0} hand, {1} Sidearm 1 and {2} Sidearm 2 slot(s).",
-                    row.WantedHand, row.WantedBackup, row.WantedSidearmTwo);
+                    row.WantedHand, row.WantedSidearmOne, row.WantedSidearmTwo);
             }
             if (row.WantedHand > 0)
             {
                 return "Wanted for the Hand slot.";
             }
-            return row.WantedBackup > 0
+            return row.WantedSidearmOne > 0
                 ? "Wanted for Sidearm 1 (the opposite-type slot)."
                 : "Wanted for Sidearm 2 (the ranged complement).";
         }
 
-        private static string GainText(DemandRow row, RoleFilter filter)
+        private static string GainText(UpgradeRow row, RoleFilter filter)
         {
-            if (row.Section == DemandSection.Owned)
+            if (row.Section == UpgradeSection.Owned)
             {
                 return "-";
             }
@@ -656,7 +656,7 @@ namespace Armory
                 float knownGain = 0f;
                 for (int i = 0; i < row.Wants.Count; i++)
                 {
-                    DemandWant want = row.Wants[i];
+                    UpgradeWant want = row.Wants[i];
                     if (want.Role != role)
                     {
                         continue;
@@ -704,11 +704,11 @@ namespace Armory
             return "new slot";
         }
 
-        private static string SourceText(DemandRow row)
+        private static string SourceText(UpgradeRow row)
         {
             switch (row.Section)
             {
-                case DemandSection.Research:
+                case UpgradeSection.Research:
                     string research = row.MissingResearch ?? "locked";
                     if (row.Owned > 0 && row.Need > 0)
                     {
@@ -716,9 +716,9 @@ namespace Armory
                         research = "more: " + research;
                     }
                     return row.Buyable ? research + " · buy" : research;
-                case DemandSection.Buy:
+                case UpgradeSection.Buy:
                     return "buy";
-                case DemandSection.Owned:
+                case UpgradeSection.Owned:
                     return "owned";
                 default:
                     if (!row.CraftableNow)
@@ -732,15 +732,15 @@ namespace Armory
             }
         }
 
-        private static Color SourceColor(DemandRow row)
+        private static Color SourceColor(UpgradeRow row)
         {
             switch (row.Section)
             {
-                case DemandSection.Research:
+                case UpgradeSection.Research:
                     return new Color(0.95f, 0.78f, 0.5f);
-                case DemandSection.Buy:
+                case UpgradeSection.Buy:
                     return new Color(0.85f, 0.8f, 0.65f);
-                case DemandSection.Owned:
+                case UpgradeSection.Owned:
                     return new Color(0.72f, 0.82f, 0.72f);
                 default:
                     return row.MaterialsAvailable
@@ -749,10 +749,10 @@ namespace Armory
             }
         }
 
-        private static void DrawWantLine(DemandWant want, float cursor, DemandColumns columns)
+        private static void DrawWantLine(UpgradeWant want, float cursor, UpgradeColumns columns)
         {
             const float nameWidth = 96f;
-            float nameX = columns.WeaponX + DemandColumns.BestMarkerWidth + 8f;
+            float nameX = columns.WeaponX + UpgradeColumns.BestMarkerWidth + 8f;
             DrawCell(new Rect(nameX, cursor, nameWidth, 20f), want.Colonist,
                 TextAnchor.MiddleLeft, GameFont.Small, new Color(0.78f, 0.78f, 0.78f));
             TooltipHandler.TipRegion(new Rect(nameX, cursor, nameWidth, 20f),
@@ -767,16 +767,16 @@ namespace Armory
                 "now " + want.CurrentLabel, TextAnchor.MiddleLeft, GameFont.Small,
                 ArmoryStyle.ColumnHeader);
 
-            DrawCell(new Rect(columns.ScoreX, cursor, DemandColumns.ScoreWidth, 20f),
+            DrawCell(new Rect(columns.ScoreX, cursor, UpgradeColumns.ScoreWidth, 20f),
                 want.Score.ToString("0"), TextAnchor.MiddleRight, GameFont.Small,
                 new Color(0.82f, 0.8f, 0.68f));
             string slot = want.Slot == WeaponSlot.Hand
                 ? "Hand"
                 : want.Slot == WeaponSlot.Sidearm1 ? "Sidearm 1" : "Sidearm 2";
-            DrawCell(new Rect(columns.SlotX, cursor, DemandColumns.SlotWidth, 20f),
+            DrawCell(new Rect(columns.SlotX, cursor, UpgradeColumns.SlotWidth, 20f),
                 slot, TextAnchor.MiddleLeft, GameFont.Small,
                 want.Slot == WeaponSlot.Hand ? ArmoryStyle.Ok : ArmoryStyle.Ok);
-            DrawCell(new Rect(columns.GainX, cursor, DemandColumns.GainWidth, 20f),
+            DrawCell(new Rect(columns.GainX, cursor, UpgradeColumns.GainWidth, 20f),
                 want.TypeSwitch ? "switch" : want.IsNew ? "new slot" : FormatPct(want.Gain),
                 TextAnchor.MiddleRight, GameFont.Small,
                 new Color(0.68f, 0.82f, 0.68f));

@@ -108,19 +108,6 @@ namespace Armory
             return weapon != null && CheckedReasons.TryGetValue(weapon, out reason) ? reason : null;
         }
 
-        /// <summary>True when a step of this plan picks up or equips the weapon.</summary>
-        public bool Targets(Thing weapon)
-        {
-            for (int i = 0; i < Steps.Count; i++)
-            {
-                if (Steps[i].Target == weapon)
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         public bool HasAction(PlanAction action)
         {
             for (int i = 0; i < Steps.Count; i++)

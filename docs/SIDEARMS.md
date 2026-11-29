@@ -1,94 +1,72 @@
-# Sidearm Loadouts and Simple Sidearms Hand Alignment (0.11.x-0.12.4)
+# Sidearms and Simple Sidearms
 
-Design and decision record for Armory's sidearm management.
+How Armory manages sidearms, and where its responsibility ends and Simple Sidearms'
+begins. This describes the current design. The history of how it got here is in
+[`CHANGELOG.md`](../CHANGELOG.md) (0.11.0 to 0.14.0).
 
-## Goal
+Sidearm management needs Simple Sidearms (SS). Without it, Armory manages only the
+hand weapon.
 
-Armory owns the full carried weapon plan for each managed colonist:
+## Loadout
 
 | Slot | Type | Rule |
 |---|---|---|
-| **Hand** | Hand type | Best hand weapon, existing rules |
-| **Sidearm 1** | Opposite type | Best valid Simple Sidearms sidearm |
-| **Sidearm 2** | Ranged | Optional complement that covers a real range gap |
+| **Hand** | The hand type | The best hand weapon of that type |
+| **Sidearm 1** | The opposite type | The best weapon that passes SS's sidearm rules |
+| **Sidearm 2** | Ranged | Optional; only when it closes a real range gap |
 
-Priority is Hand, then Sidearm 1, then Sidearm 2. Armory never drops Sidearm 1
-to make room for Sidearm 2.
+- A ranged hand gets a melee Sidearm 1 and a ranged Sidearm 2.
+- A melee hand gets two ranged sidearms.
+- Priority is Hand, then Sidearm 1, then Sidearm 2. Armory never drops one slot to
+  fill another.
+- With SS active and respected, SS's per-colonist primary mode (`Ranged`, `Melee`,
+  `BySkill`) sets the hand type, and Armory's hand-type override is ignored.
 
-For a ranged hand, Sidearm 1 is melee and Sidearm 2 is another ranged weapon.
-For a melee hand, both sidearms are ranged.
+## Hand and logical hand
 
-## Why duplicates happened
+SS keeps exactly one weapon in `equipment.Primary` and the others in the inventory,
+and it may draw a sidearm temporarily. Armory therefore separates two things:
 
-Simple Sidearms stores remembered weapons as a list of def + material pairs.
-The list is not a set and can contain the same weapon twice. When a pawn is
-downed, Simple Sidearms deliberately keeps that memory so the pawn can recover
-weapons afterwards. On recovery `JobGiver_RetrieveWeapon` retrieves one weapon
-per remembered entry, including duplicates.
+- The **equipped** weapon: whatever is in hand right now.
+- The **logical hand**: the best carried weapon of the hand type, scored at the
+  colonist's preferred range.
 
-Armory's 0.10.8 guard only stopped Armory from adding another sidearm. It could
-not stop Simple Sidearms from retrieving one independently. `Multiple backups`
-was a safety report, not a repair. Armory now reconciles the carried set and
-repairs extras instead of refusing to act.
+The plan always works with the logical hand. A drawn sidearm does not confuse it:
 
-## Simple Sidearms boundary
+- **While drafted**, nothing is changed. The UI shows the sidearm in hand.
+- **Outside combat**, Armory aligns SS's default ranged / preferred melee weapon to
+  the logical hand. It then puts the hand back through SS's own inventory-equip
+  helper (`PlanAction.RestoreHand`).
+- **A sidearm switch is never a manual change**, because the weapon came from the
+  colonist's own inventory.
 
-Armory does **not** edit Simple Sidearms' `rememberedWeapons` list directly.
+### Alignment with SS's hand preference
 
-- Armory may call Simple Sidearms' own `DropSidearm` for a weapon it
-  intentionally drops.
-- The drop uses `intentionalDrop: true` and `unmemorise: true`. This is the
-  sanctioned way to say "this drop was deliberate, do not retrieve it again".
-  It is not a direct edit of the memory list.
-- Since 0.12.0, Armory also calls SS's `InformOfAddedPrimary`,
-  `SetRangedWeaponTypeAsDefault` and `SetMeleeWeaponTypeAsPreferred` to make the
-  Armory hand the remembered, default hand. This uses SS's own API, not direct
-  field/list edits.
-- If Simple Sidearms still retrieves a weapon that is beyond the plan, Armory
-  drops it on a later scan and restores the planned weapon if needed.
-- Since 0.12.5 Armory forgets **phantom** memory entries (remembered by SS but
-  not held by the pawn) through SS's own `ForgetSidearmMemory`, the same call as
-  the gizmo's right-click "forget", after a one-hour grace so a short SS
-  retrieval after a downing can still finish. It never edits the list directly
-  and never touches the forced weapon. See the 0.12.5 section below.
+SS enforces its per-colonist `DefaultRangedWeapon` / `PreferredMeleeWeapon` among
+carried weapons. If that preference pointed at a sidearm, SS would keep pulling it
+back over Armory's hand. Armory therefore always aligns the preference with its hand,
+through SS's API:
 
-### Recommended Simple Sidearms setting
+- `SetRangedWeaponTypeAsDefault` and `SetMeleeWeaponTypeAsPreferred`;
+- `InformOfAddedPrimary` when the hand is not remembered. This also clears SS's
+  diagonal "temporary" marker.
 
-Disabling Simple Sidearms' automatic re-equip is **no longer required for hand
-consistency** since 0.12.0 aligns the hand preference. It still gives Armory
-full control of sidearm restoration. Armory must remain correct when Simple
-Sidearms' retrieval is enabled.
+The SS gizmo sorts weapons with the equipped one first, then by market value. Armory
+does not reorder it. Once the hand is both equipped and the default, it comes first
+and carries the white default dots.
 
-### Gizmo order and the white dots
+## Sidearm 2: range-gap coverage
 
-SS's gizmo sorts **carried** weapons by equipped first, then market value. The
-order is not a stable slot order, and editing it would require a Harmony patch.
-The two white dots mark SS's `DefaultRangedWeapon`.
+Sidearm 2 is not chosen by raw score. Armory builds a per-distance expected-DPS
+profile from:
 
-Armory therefore does not reorder icons. It aligns the default/preferred weapon
-to the Armory hand. The hand is then both the equipped weapon and the default,
-so it appears first and carries the white dots. The remaining sidearms follow
-SS's value sort.
+- the colonist's real aim curve;
+- each weapon's hit chance;
+- armour penetration;
+- fit and support penalties.
 
-## Sidearm 2 selection
-
-Sidearm 2 is not chosen by raw combat score. It is chosen by **range gap
-coverage**:
-
-1. Build a per-distance expected-DPS profile for the Hand and Sidearm 1 using
-   the pawn's real aim curve, weapon hit chance, armor penetration, fit and
-   support penalties.
-2. For each distance, find the best result achievable by a valid ranged
-   candidate.
-3. A candidate gets credit only for improving distances where the current
-   Hand + Sidearm 1 combination is weak. Improvements in already-strong bands
-   receive little or no credit.
-4. Require at least one weak band to improve by the normal upgrade threshold
-   (10% by default). If no real gap exists, leave Sidearm 2 empty.
-5. Explain the choice in the UI by band, for example:
-   `Sidearm 2: Heavy SMG, covers close range (3-12), +38% there`.
-
-The band names and centers follow the existing combat roles:
+It builds this profile for the Hand + Sidearm 1 loadout, then evaluates candidates
+by band:
 
 | Band | Distance |
 |---|---|
@@ -97,368 +75,149 @@ The band names and centers follow the existing combat roles:
 | Medium | 23-30 tiles |
 | Long | 31-40 tiles |
 
-Examples:
+- A band is **weak** when it is below the loadout's own strongest band.
+- A candidate gets credit only for closing an existing gap.
+- A candidate must improve its best weak band by the upgrade threshold (10% by
+  default). Otherwise Sidearm 2 stays empty (`No useful gap`).
+- A carried Sidearm 2 is chosen the same way. A new candidate replaces it only with
+  clearly better coverage.
 
-- Sniper hand + melee sidearm: pistol or light SMG for close range.
-- Shotgun or SMG hand + melee sidearm: rifle or sniper for long range.
-- Assault rifle hand: often no useful second sidearm.
-- Melee hand + rifle sidearm: pistol or light SMG for close range.
-- Melee hand + sniper sidearm: pistol or light SMG for close range.
+Typical results:
 
-Armory excludes manual-use weapons, grenades and EMP-only items, unbonded
-persona weapons, non-droppable weapons, and duplicate defs from automatic
-Sidearm 2 selection. A weapon that Simple Sidearms rejects for mass or slot
-limits remains visible with the Simple Sidearms reason.
+- A sniper hand pairs with a pistol or light SMG.
+- A shotgun hand pairs with a rifle.
+- An assault rifle often needs no Sidearm 2.
 
-## Full reconciliation
+The detail table lists the gap-closing candidates first, including blocked ones with
+their SS reason. Ready weapons that close no gap show `No useful gap`.
 
-Every planner pass, for each managed colonist:
+Excluded from automatic sidearms:
 
-1. Wait while a Simple Sidearms sidearm or equip job is running. Do not act
-   while downed, drafted, or in a mental state.
-2. Count all carried combat weapons, including the equipped weapon. Simple
-   Sidearms can temporarily draw a sidearm, so physical equipment/inventory
-   location is not the same as the logical slot.
-3. Choose keepers:
-   - best carried copy for each planned slot;
-   - one usable fallback of a missing type until a legal replacement exists;
-   - do not drop bonded persona weapons, quest-lodger weapons, tools with stat
-     offsets, or destroy-on-drop weapons.
-4. Drop duplicates and weapons beyond the plan with Simple Sidearms'
-   `DropSidearm`.
-5. Add missing planned sidearms in priority order, after Simple Sidearms'
-   own capacity and legality checks.
-6. Record every drop, addition and failure in the Log tab.
+- manual-use weapons, grenades and EMP-only items;
+- unbonded persona weapons;
+- weapons that cannot be dropped;
+- a second copy of an ordinary def the colonist already carries. Persona and unique
+  weapons compare by instance.
 
-The existing `Multiple backups` status becomes a transient cleanup state.
-Hashoytt's two steel gladiuses become one gladius plus a legal ranged sidearm
-when capacity allows; if no legal ranged sidearm exists, one gladius is kept
-and Sidearm 2 reports why it is empty.
+## Reconciling the carried set
 
-### Fallback rule
+Simple Sidearms remembers weapons as a list of def + material pairs. The list can
+contain duplicates, and SS retrieves every entry after a downing. Armory therefore
+reconciles what is actually carried, instead of only adding weapons.
 
-Armory drops duplicates and extras immediately. It keeps one usable
-wrong-type sidearm until a legal replacement is ready, so it never weakens a
-pawn just to match the ideal plan. There is no opt-out setting.
+Each pass, when no SS job is running and the colonist is not on hold:
 
-### Overriding Simple Sidearms preferences
+1. **Keepers** are:
+   - the equipped hand and the logical hand;
+   - Sidearm 1 and Sidearm 2.
 
-Simple Sidearms' default ranged weapon and preferred melee weapon are treated
-as automatic bookkeeping, not player intent. Armory ignores them when choosing
-the plan and may replace those weapons. Forced weapon and forced unarmed states
-remain hard vetoes, as before.
+   One usable weapon of a missing type is also kept until a legal replacement is
+   ready. Armory never weakens a colonist just to match the plan.
+2. **Extras** are dropped with SS's `DropSidearm(weapon, intentionalDrop: true,
+   unmemorise: true)`. This is SS's sanctioned "this drop was deliberate, do not
+   retrieve it" call. Extras are:
+   - duplicates;
+   - unusable sidearms;
+   - weapons beyond the plan;
+   - a Sidearm 2 whose gap disappeared, after a useful replacement was tried;
+   - extra melee weapons on a melee colonist.
 
-### Drawn-sidearm guard
+   If every extra is a keeper, cleanup waits.
+3. **Missing slots** are filled, after SS's own capacity and legality checks
+   (`EquipSecondary`).
+4. **Upgrades** replace one slot at a time:
+   - **Free SS slot:** add the new weapon first. The old one becomes an extra and is
+     dropped later, so the slot is never empty.
+   - **No free slot:** drop the old weapon first, immediately before the pickup. This
+     happens only for an SS **slot-count** blocker, and only when the colonist can
+     start the pickup now.
 
-Simple Sidearms can temporarily draw Sidearm 2 as the primary. Armory must not
-interpret that as a missing sidearm or a hand downgrade:
+   If SS still refuses after the drop, or the job cannot start, the old weapon is
+   queued again. The failure is remembered for 60,000 ticks.
 
-- sidearm counts come from the carried set, not inventory alone;
-- drafted colonists are never acted on;
-- once undrafted, Armory aligns Simple Sidearms' default with the planned hand and
-  puts that hand back through Simple Sidearms' own inventory-equip helper (since
-  0.14.0 alignment is always on while Simple Sidearms is respected). A no-gap
-  Sidearm 2 is removed afterwards;
-- the switch to a sidearm is never treated as a manual change, because the
-  weapon came from the colonist's own inventory;
-- the UI may show the currently held sidearm on the Hand line in the meantime,
-  marked `(sidearm in hand)`, while the planned hand is shown in the detail.
+Every drop, addition, memory change and failure goes to the Log tab and to the
+persistent log.
 
-## UI
+Never dropped or added automatically:
 
-The Colonists list uses multi-line rows:
+- work tools and fire extinguishers;
+- items that are not weapons but boost a stat;
+- persona weapons;
+- `destroyOnDrop` items;
+- stacks;
+- Pick Up And Haul cargo.
 
-```text
-Hashoytt                 Hand       Marksman rifle (good)          Fully equipped     -16%
-                         Sidearm 1  Steel gladius (excellent)
-                         Sidearm 2  Heavy SMG (normal)             covers close
-```
+## SS memory upkeep
 
-- Name on the left, slot lines to the right.
-- Status and `Best vs current` on the first line, right-aligned.
-- `Hand` green, `Sidearm 1/2` blue, multiple slots cyan, blocked orange.
-- Variable row height: one line without Simple Sidearms, three with it.
-- Empty Sidearm 2 shows `no useful gap`, `no free slot`, or the Simple
-  Sidearms reason.
-- The whole block is selectable and double-click still jumps to the colonist.
+Armory never edits SS's remembered list directly. It uses only SS's own calls. All of
+them require the weapon to be in the colonist's own inventory and not PUAH cargo.
 
-The detail pane gets separate `Hand slot`, `Sidearm 1` and `Sidearm 2`
-sections. Sidearm 2 shows its coverage band and gain, not only the generic
-combat score.
+| Situation | Action |
+|---|---|
+| A carried planned sidearm is missing from memory | `InformOfAddedSidearm` (`Remember SS sidearm`) |
+| SS remembers an equippable non-weapon (e.g. a modded beer bottle) | The item is dropped as an extra |
+| SS remembers a non-equippable item | `ForgetSidearmMemory`; the item stays in the inventory |
+| SS remembers a weapon the colonist no longer holds (a "phantom") | `ForgetSidearmMemory` after a one-hour grace (`Forget SS sidearm`) |
+| Armory filled a slot while SS still remembers a lost weapon of that kind | That memory entry is forgotten |
 
-The Weapons tab uses `Sidearm 1` and `Sidearm 2` best-use statuses. The Upgrades
-tab uses `Hand`, `Sidearm 1`, `Sidearm 2` and `Both` (cyan), and includes
-Sidearm 2 demand.
+**Phantom grace:**
 
-All user-facing `Backup` text becomes `Sidearm`. Internal names are renamed
-where safe; serialized settings field names stay unchanged.
+- While a remembered lost weapon lies available on the map, SS gets one in-game hour
+  to fetch it. Armory leaves that slot alone during that time.
+- The grace restarts after 12,000 ticks without observation, for example while the
+  colonist is downed or away.
+- The forced weapon is never treated as a phantom.
 
-## Capacity
+## Capacity and blockers
 
-Armory uses the installed Simple Sidearms limits. The current test configuration
-has three total slots including the hand, separate melee/ranged allowances, and
-relative-mass caps per sidearm. That permits hand plus two sidearms, but often
-requires a pistol-sized Sidearm 2. If Simple Sidearms allows only one sidearm,
-Sidearm 2 remains empty with the Simple Sidearms reason.
+Armory uses the limits of the installed Simple Sidearms. With the Basic preset:
 
-## Version
+- the cap is 1.9 kg for a melee sidearm and 2.7 kg for a ranged sidearm;
+- there are 3 slots in total, including the hand.
 
-This is **0.11.x-0.12.4**, the sidearm-loadout and SS hand-alignment milestone.
-0.11.0 shipped reconciliation, rename, multi-line UI, Sidearm 2 selection and
-demands together. 0.11.1 fixed a sidearm left in hand outside combat and a stale
-Sidearm 2 whose range gap disappeared. 0.12.0 aligns SS's per-pawn default
-ranged / preferred melee weapon with the Armory hand. 0.12.1 clarifies blocked
-Sidearm 2 candidates and cleans extra melee / non-weapon SS sidearms. 0.12.2
-excludes Pick Up And Haul cargo and repairs missing SS sidearm memory. 0.12.3
-shows the real post-drop SS blocker and fixes redundant Sidearm 2 cleanup.
+So a 2 kg Monosword is a valid melee hand but not a melee sidearm. Heavy rifles often
+fail as Sidearm 2, which is therefore often a pistol.
 
-## Decisions
+SS's terse failures are expanded into distinct reasons:
 
-- Sidearm 2 is added only when it closes a real range gap.
-- Melee pawns get two ranged sidearms.
-- Extras and duplicates are dropped; one usable fallback is kept until a
-  replacement is ready; no opt-out.
-- Armory does not edit SS memory directly. It uses SS's own `DropSidearm`,
-  `InformOfAddedPrimary`, `SetRangedWeaponTypeAsDefault` and
-  `SetMeleeWeaponTypeAsPreferred` methods.
-- Simple Sidearms' default/preferred hand is aligned with Armory's assignment by
-  default, with an opt-out; forced states are always respected.
-- Gizmo icon order is SS's equipped-first/value sort and is not patched. The hand
-  appears first because it is equipped and default.
-- Colonist rows are multi-line; labels are `Sidearm 1` and `Sidearm 2`.
-- One 0.11.0 release with both implementation stages.
+- `All sidearm slots are full`: SS's slot **count**;
+- `Can't carry (X kg, Y kg free)`: the remaining inventory **weight**;
+- `Too heavy for a ranged sidearm` / `... melee sidearm`: SS's per-type mass cap.
 
-## 0.11.1 follow-up
+SS's `isValidSidearm` ignores `RelativeWeight`. Armory always uses
+`SimpleSidearmsAdapter.IsValidSidearmForPawn`, which adds the relative mass check and
+the pacifist tool rule.
 
-During post-release testing Kruecke had an unremembered unique weapon equipped
-(Simple Sidearms' diagonal marker). It was not an Armory sidearm pickup, but
-Armory classified it as Sidearm 2 and its `DrawnSidearm` guard blocked every
-correction outside combat.
+For a drop-first upgrade, Armory checks the rules SS would apply after the drop. If
+the weapon would still be too heavy, the row shows that blocker instead of an upgrade.
 
-The fix:
+## Vetoes
 
-- A remembered sidearm that still fills a gap is Simple Sidearms' business;
-  Armory leaves it alone outside combat. A sidearm in hand only pauses the
-  planner while the pawn is drafted.
-- An **unremembered** sidearm in hand is temporary. Outside combat Armory puts
-  the remembered planned hand back through Simple Sidearms'
-  `equipSpecificWeaponFromInventory` helper; the old sidearm goes to inventory.
-  A remembered **no-gap Sidearm 2** is also restored and removed so the stale
-  weapon does not occupy an SS slot.
-- A Sidearm 2 that no longer covers a gap is dropped after trying a useful
-  replacement. The UI appends `no useful gap` and shows `Cleaning up sidearms`.
-- The UI distinguishes `Sidearm drawn` (combat), `Sidearm in hand` (remembered
-  and useful), and `Restoring hand` (temporary or no-gap weapon being replaced).
-- The persistent `ArmoryLogs` file records the decisions and snapshots needed to
-  diagnose the next case.
+These SS states stop all automation for the colonist:
 
-Live test on the same save: Kruecke's Burngun was moved to inventory, Seeking
-Justice was restored as the hand, and the Burngun was dropped as a no-gap
-Sidearm 2. The test was repeated with the Burngun added to SS's remembered list;
-it was still restored and removed. Chef and Rathat still carried remembered
-sidearms that covered a gap; Armory left those to Simple Sidearms. Useful
-Sidearm 2 weapons were kept. Build clean: 0 warnings, 0 errors.
+- a forced weapon or forced unarmed, normal or drafted;
+- prefer unarmed;
+- a running or queued `EquipSecondary` / `ReequipSecondary` / `ReequipSecondaryCombat`
+  job.
 
-## 0.11.0 implementation status
+Turning **Respect Simple Sidearms** off gives the hand type back to Armory's own
+assignment. Sidearm management keeps running.
 
-Implemented in 0.11.0. Live-tested on an isolated copy of the current save at
-1600x900 with Simple Sidearms enabled:
+## Pick Up And Haul
 
-- Hashoytt started with two steel gladiuses; Armory kept one, dropped the extra,
-  and equipped a legal SMG as Sidearm 2.
-- A forced downing/recovery cycle did not leave a persistent duplicate; the
-  planned set was restored after Simple Sidearms retrieval.
-- Sidearm 2 was equipped for Hashoytt, Trebo, Chef, Elsie and Rathat; heavy
-  candidates remained visible with SS's mass blocker.
-- Rathat's drawn Light SMG showed the anti-materiel rifle as the stowed hand,
-  marked the SMG `(drawn)`, and did not trigger the manual-change pause.
-- The Upgrades Slot column fits `Sidearm 1`/`Sidearm 2`.
-- Build clean: 0 warnings, 0 errors.
+PUAH stores hauling cargo in the colonist's inventory and tracks it in
+`CompHauledToInventory`. Armory reads that set through reflection. Cargo is excluded
+from:
 
-Refreshed `docs/screenshots/` at 1920x1080 (16:9, UI scale 1.25) for 0.12.0.
-Pending: verify in the user's normal game at their normal resolution.
+- carried-weapon scoring and counts;
+- the logical hand;
+- SS memory upkeep;
+- every drop path. `SimpleSidearmsAdapter.DropSidearm` refuses cargo as a final guard.
 
-0.11.1 re-tested the same save after the stale-sidearm fix. Kruecke's
-unremembered Burngun was replaced by the remembered hand and dropped as a no-gap
-Sidearm 2. Chef and Rathat had remembered sidearms in hand; at the time Armory
-left them to Simple Sidearms. Useful Sidearm 2 weapons remained. The persistent
-diagnostic log captured the restore and drop. Build clean: 0 warnings, 0 errors.
+If PUAH is loaded but its state cannot be read, Armory blocks inventory changes for
+that colonist.
 
-## 0.12.0 follow-up: align SS hand preference
+## Recommended SS settings
 
-Rathat's machine pistol kept appearing first in the SS gizmo with the two white
-dots even though Armory planned the anti-materiel rifle. Root cause: SS enforces
-its per-pawn `DefaultRangedWeapon` in
-`equipBestWeaponFromInventoryByPreference`; Armory read SS state but never
-aligned that preference. The gizmo also sorts by equipped first, then value, so
-the first icon is simply the equipped weapon.
-
-Fix: when **Respect Simple Sidearms** and **Align Simple Sidearms hand
-preference** are on:
-
-- Armory sets SS's default ranged / preferred melee weapon to the Armory hand
-  through SS's own methods.
-- A carried hand that is not remembered is added with `InformOfAddedPrimary`.
-  This also clears the temporary diagonal marker.
-- Alignment is skipped while drafted, during a manual pause, and for forced /
-  forced-unarmed / prefer-unarmed pawns.
-- With the preference aligned, a remembered sidearm in hand is safely restored
-  and kept as a sidearm; SS no longer pulls it back over the hand.
-- The hand plan uses Armory's own carried-hand score, not SS's DPS QuickSwitch,
-  so hand upgrades and default alignment cannot chase each other.
-- `Eligibility.IsWorkTool` no longer treats every weapon with
-  `equippedStatOffsets` as a tool; real weapons such as the unique
-  anti-materiel rifle remain valid hands.
-
-Live-tested on the current save:
-
-- Rathat: default changed from machine pistol to anti-materiel rifle; the rifle
-  became the hand and the machine pistol remained a useful Sidearm 2.
-- Chef: unremembered sniper was remembered, set as SS default, and restored.
-- Kruecke: no-gap Burngun was restored away and dropped.
-- Trebo: preferred melee weapon set to the persona monosword.
-- With alignment off: no alignment writes, Rathat stayed on the machine pistol.
-- Build clean: 0 warnings, 0 errors. Screenshots refreshed for 0.12.0.
-
-## 0.12.1 follow-up: cleanup and Sidearm 2 clarity
-
-- Sidearm 2 detail rows put gap-closing candidates first, even when Simple
-  Sidearms blocks them. Ready weapons with no coverage show `No useful gap`
-  instead of `Can equip`, and the compact tooltip names the best blocked
-  complement and its SS blocker.
-- Melee colonists now drop melee weapons beyond the hand. The best carried hand
-  candidate is protected.
-- Armory cleans SS memories for non-Armory items. An equippable melee/ranged item
-  (for example a modded beer bottle) is dropped from the SS sidearm set and its
-  memory entry cleared; a non-equippable remembered item is only forgotten and
-  stays in inventory. Work tools, fire extinguishers and non-equippable
-  stat-boost items remain protected.
-- Live-tested on the current save: Triss lost an extra Steel knife and an
-  SS-remembered Beer sidearm in one planner cycle, leaving Monosword / Dual
-  Agony. Build clean: 0 warnings, 0 errors.
-
-## 0.12.2 follow-up: Pick Up And Haul compatibility
-
-Pick Up And Haul stores hauling cargo in the pawn's inventory and tracks it in
-`CompHauledToInventory`. Armory was treating that cargo as carried sidearms,
-which could drop the real remembered sidearm and interfere with hauling.
-
-- `PickUpAndHaulAdapter` reads the PUAH comp through reflection.
-- Hauled items are excluded from carried-weapon scoring, counts, best carried
-  hand, UI text, SS memory repair and all drop paths.
-- `SimpleSidearmsAdapter.DropSidearm` refuses hauled items as a final guard.
-- If a planned carried sidearm is missing from SS memory, Armory calls
-  `InformOfAddedSidearm` and records `Remember SS sidearm`.
-- Verified on the current save: Grant and Jerry regained their remembered steel
-  gladius; a synthetic hauled plasteel gladius was ignored and not dropped.
-  Build clean: 0 warnings, 0 errors.
-
-## 0.14.0: one plan per colonist (quality round, phase 1)
-
-Before 0.14.0 the planner and the UI each decided on their own what should happen
-(hand upgrades, sidearm adds and upgrades), and the UI ran path and reservation
-checks for every row on every frame. Reasons were free text compared with
-`StartsWith`. Scenario runs (`tools/Test-Armory.ps1 -Scenario ...`) also showed
-four behavior bugs. All of this was reworked:
-
-- **Reasons** (`Model/Reason.cs`): every blocker is a `Reason` with a
-  `ReasonCode` and one sentence-case text. Code decides on codes (for example
-  `SlotBlockerResolvedByDrop` checks `AllSlotsFull`), the UI only shows the text.
-  Biocoded weapons whose owner is gone say who it was.
-- **Plan** (`Planning/`): `PlanBuilder` runs once per finished snapshot and gives
-  every colonist a `PawnPlan`: a hold (why nothing happens now), ordered steps
-  (restore hand, equip hand, drop, add, upgrade) and per slot either the step,
-  the blocked best option with its reason, or a note. Weapons are reserved across
-  colonists in planning order; colonists on hold do not reserve. All expensive
-  checks happen here, at most six per slot.
-- **Planner** (`ArmoryPlanner`) only executes: at most one step per colonist per
-  pass, re-validated live. The UI, Log and test dump show the same plan.
-- **Manual changes**: only a hand weapon taken from the map that Armory did not
-  order counts (weapons held within the last day are the colonist's own). Simple
-  Sidearms switching to a carried sidearm, including after a downing, no longer
-  pauses the colonist for six hours. Every pause is logged (`Manual change:
-  pause`).
-- **Downing**: weapons a colonist dropped when downed are unforbidden once it can
-  act again, within a day and while the map is calm (`Reclaim dropped weapon`,
-  setting **Reclaim weapons dropped when downed**).
-- **Retrieval**: while Simple Sidearms remembers a lost weapon that lies available
-  on the map, Armory leaves that slot to SS for the phantom grace period (one
-  hour), then forgets the memory and fills the slot itself. Before, both fetched
-  a weapon and one had to be dropped again. After Armory fills a slot, a
-  remembered weapon of the same kind that is no longer available is forgotten.
-- **Drop-first upgrades** happen only when the colonist can start the pickup now
-  (not asleep, in bed, or in a non-interruptible or player-forced job), and the
-  pickup interrupts the current casual job instead of waiting in the queue. With a
-  free Simple Sidearms slot, an upgrade is added first and the old weapon is
-  cleaned up as an extra, so the slot is never empty.
-- **Claims** last while the pickup job exists (plus 900 ticks), not a fixed
-  900 ticks.
-- Removed: the combat-draw branches (`CombatSidearmDraw` was always false), the
-  Simple Sidearms QuickSwitch hand baseline, the **Equip drafted colonists** and
-  **Align Simple Sidearms hand preference** settings (alignment is always on),
-  `DropBackup` and other dead code. Every Simple Sidearms reflection failure now
-  disables the integration once with a logged reason
-  (`SimpleSidearmsAdapter.DisabledReason`). Quest-lodger drop failures back off.
-
-Scenario results on the current save (`-Scenario all`, 12000 ticks): the downed
-colonist was healed, its dropped weapons reclaimed and re-armed without a manual
-pause; destroyed, dropped and drawn sidearms settled; no `LOOP`, `STUCK`,
-`MANUAL_PAUSE` or Armory errors.
-
-## 0.12.5 follow-up: phantom sidearm memory
-
-Simple Sidearms keeps a remembered def + material entry after the weapon is
-gone (sold, destroyed, lost while downed, left behind). The gizmo shows it as a
-faded icon ("Right click to forget about ..."), with the `D` marker when it is
-still the default ranged weapon, and SS keeps trying to retrieve a match. Triss
-remembered a unique carbine she no longer carried.
-
-- `SimpleSidearmsAdapter.GetMissingRememberedWeapons` matches remembered entries
-  against everything the pawn holds (equipment, all inventory including PUAH
-  cargo, carried thing) as a multiset. Unmatched entries are phantoms. The
-  forced weapon (normal or drafted) is never reported; a stale default ranged /
-  preferred melee pair is, since its weapon is gone.
-- The sidearm pass forgets one phantom per pawn per pass with SS's
-  `ForgetSidearmMemory` (removes one entry; clears default/preferred only when
-  no copy remains), after the pawn has shown a phantom for one in-game hour
-  (2500 ticks). The grace restarts after 12000 unobserved ticks (downed, away).
-  Skipped while drafted and under all existing sidearm gates (manual pause, SS
-  forced state, sidearm jobs, cooldown). Logged as `Forget SS sidearm` /
-  `Remembered by SS but no longer carried`.
-- Verified on an isolated copy of the current save: 7 phantoms on 5 colonists
-  (Triss's unique carbine; Banks's unique light SMG and minigun; Hashoytt's
-  marksman rifle and uranium mace; Rathat's anti-materiel rifle; Grant's unique
-  service rifle) were forgotten within 6000 ticks, with no other planner actions
-  and no re-retrieval. Build clean: 0 warnings, 0 errors.
-
-## 0.12.4 follow-up: safety and consistency
-
-- Coverage: a band is weak relative to the Hand + Sidearm 1 loadout's own
-  strongest band; candidates only earn credit for closing that existing gap (no
-  candidate-created reference). The carried Sidearm 2 is chosen by coverage.
-- Cleanup keepers: hand, logical hand, Sidearm 1, Sidearm 2; SS's QuickSwitch
-  pick only while hand alignment is inactive. All-protected extras wait.
-- Memory repair and restoration require the weapon to be in the pawn's own
-  inventory and not PUAH cargo; a pawn is not acted on again until a snapshot
-  started after its last Armory action. This removed the 0.12.3 drop/remember
-  loop.
-- Drop-first only for SS slot-count blockers, after deep reachability and live
-  duplicate checks.
-
-## 0.12.3 follow-up: drop-first blockers and redundant Sidearm 2 cleanup
-
-(The cleanup part was reversed in 0.12.4.)
-
-SS checks total slots before some per-type limits. A carbine could therefore show
-`All sidearm slots are full` initially but still be too heavy after freeing a slot.
-The Sidearm 2 detail row now requires `Ready || UpgradeAfterDrop` before calling
-it an upgrade and displays the deeper blocker when drop-first validation fails.
-
-Extra cleanup no longer protects BestCarriedSidearmTwo unconditionally. The
-current hand, best carried hand and Sidearm 1 remain protected, but a redundant
-Sidearm 2 can be dropped so it cannot keep SS full through every replacement.
-
-Verified on an isolated current save: Rathat's 3 kg Carbine shows `Too heavy for a
-ranged sidearm` and Love's SMG stays put. Hashoytt's extra Bolt-action rifle is
-dropped once, his Battle rifle stays carried, and the former drop/restore loop is
-gone. Build clean: 0 warnings, 0 errors.
+None are required. Disabling SS's automatic re-equip gives Armory full control over
+restoring sidearms. If SS re-equips instead, Armory drops any extra on its next pass.

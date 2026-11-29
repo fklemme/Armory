@@ -12,7 +12,7 @@ namespace Armory
     {
         private ArmorySnapshot snapshot;
         private ArmorySnapshotBuilder.SnapshotBuildJob snapshotJob;
-        private ArmorySnapshotBuilder.DemandBuildJob demandJob;
+        private ArmorySnapshotBuilder.UpgradeBuildJob demandJob;
         private bool startupDiagnosticDone;
         private float lastSnapshotRealtime = -1000f;
 
@@ -30,7 +30,7 @@ namespace Armory
         }
 
         /// <summary>True while the current snapshot's demand is being assembled.</summary>
-        public bool DemandUpdating
+        public bool UpgradesUpdating
         {
             get
             {
@@ -41,7 +41,7 @@ namespace Armory
         public override void MapComponentUpdate()
         {
             StepSnapshotBuild();
-            StepDemandBuild();
+            StepUpgradeBuild();
         }
 
         public override void MapComponentTick()
@@ -108,7 +108,7 @@ namespace Armory
             if (force || (tickDue && realDue))
             {
                 lastSnapshotRealtime = realNow;
-                CancelDemandBuild();
+                CancelUpgradeBuild();
                 try
                 {
                     snapshotJob = new ArmorySnapshotBuilder.SnapshotBuildJob(map);
@@ -156,7 +156,7 @@ namespace Armory
                     };
                 }
             }
-            CancelDemandBuild();
+            CancelUpgradeBuild();
         }
 
         private void StepSnapshotBuild()
@@ -173,17 +173,17 @@ namespace Armory
                 }
                 ArmorySnapshot previous = snapshot;
                 snapshot = snapshotJob.Snapshot;
-                if (previous != null && previous.Demand.Count > 0 &&
-                    snapshot.Demand.Count == 0 && !snapshot.DemandBuilt)
+                if (previous != null && previous.Upgrades.Count > 0 &&
+                    snapshot.Upgrades.Count == 0 && !snapshot.UpgradesBuilt)
                 {
                     // Keep showing the previous complete demand while the new demand is
                     // assembled. Without this the Upgrades rows vanish for the few frames
                     // between snapshot publication and demand completion.
-                    snapshot.Demand.AddRange(previous.Demand);
+                    snapshot.Upgrades.AddRange(previous.Upgrades);
                 }
                 snapshotJob = null;
                 lastSnapshotRealtime = Time.realtimeSinceStartup;
-                CancelDemandBuild();
+                CancelUpgradeBuild();
             }
             catch (Exception exception)
             {
@@ -196,13 +196,13 @@ namespace Armory
         }
 
         /// <summary>
-        /// Starts the Upgrades demand build on first use. Demand is deliberately separate
+        /// Starts the Upgrades build on first use. It is deliberately separate
         /// from the combat snapshot: it is expensive, only the Upgrades tab reads it, and
         /// the planner does not need it.
         /// </summary>
-        public void EnsureDemand(ArmorySnapshot snapshot)
+        public void EnsureUpgrades(ArmorySnapshot snapshot)
         {
-            if (snapshot == null || snapshot.DemandBuilt || snapshotJob != null ||
+            if (snapshot == null || snapshot.UpgradesBuilt || snapshotJob != null ||
                 !ReferenceEquals(snapshot, this.snapshot))
             {
                 return;
@@ -217,17 +217,17 @@ namespace Armory
             }
             try
             {
-                demandJob = new ArmorySnapshotBuilder.DemandBuildJob(snapshot);
+                demandJob = new ArmorySnapshotBuilder.UpgradeBuildJob(snapshot);
             }
             catch (Exception exception)
             {
-                snapshot.Demand.Clear();
-                snapshot.DemandBuilt = true;
+                snapshot.Upgrades.Clear();
+                snapshot.UpgradesBuilt = true;
                 Log.Error("[Armory] Failed to start demand build: " + exception);
             }
         }
 
-        private void StepDemandBuild()
+        private void StepUpgradeBuild()
         {
             if (demandJob == null)
             {
@@ -251,14 +251,14 @@ namespace Armory
                 demandJob = null;
                 if (failed != null)
                 {
-                    failed.Demand.Clear();
-                    failed.DemandBuilt = true;
+                    failed.Upgrades.Clear();
+                    failed.UpgradesBuilt = true;
                 }
                 Log.Error("[Armory] Failed to build upgrade demand incrementally: " + exception);
             }
         }
 
-        private void CancelDemandBuild()
+        private void CancelUpgradeBuild()
         {
             demandJob = null;
         }
@@ -277,16 +277,16 @@ namespace Armory
             {
                 return;
             }
-            if (!snapshot.DemandBuilt)
+            if (!snapshot.UpgradesBuilt)
             {
                 try
                 {
-                    ArmorySnapshotBuilder.BuildDemand(snapshot);
+                    ArmorySnapshotBuilder.BuildUpgrades(snapshot);
                 }
                 catch (Exception exception)
                 {
-                    snapshot.Demand.Clear();
-                    snapshot.DemandBuilt = true;
+                    snapshot.Upgrades.Clear();
+                    snapshot.UpgradesBuilt = true;
                     Log.Error("[Armory] Failed to build demand for the snapshot log: " +
                               exception);
                 }
@@ -294,7 +294,7 @@ namespace Armory
             SnapshotLog(string.Format(
                 "[Armory] {0} (world {1}): {2} colonists, {3} loose weapons, {4} demand rows at tick {5}",
                 source, ArmoryDiagnostics.CurrentWorldName, snapshot.Pawns.Count,
-                snapshot.Weapons.Count, snapshot.Demand.Count, snapshot.BuiltTick));
+                snapshot.Weapons.Count, snapshot.Upgrades.Count, snapshot.BuiltTick));
             SnapshotLog("[Armory]   Simple Sidearms integration: " +
                         (SimpleSidearmsAdapter.Active ? "active" : "inactive") +
                         ", respect setting: " +
@@ -342,8 +342,8 @@ namespace Armory
                     SnapshotLog(string.Format(
                         "[Armory]     Sidearm 1 ({0}): carried {1}; score {2:0}; candidates {3}",
                         pawn.RoleIsRanged.Value ? "melee" : "ranged",
-                        pawn.BestCarriedBackup == null ? "none" : pawn.BestCarriedBackup.LabelCap,
-                        pawn.BestCarriedBackupScore,
+                        pawn.BestCarriedSidearmOne == null ? "none" : pawn.BestCarriedSidearmOne.LabelCap,
+                        pawn.BestCarriedSidearmOneScore,
                         pawn.SidearmCandidates.Count));
                     for (int j = 0; j < pawn.SidearmCandidates.Count && j < 3; j++)
                     {
@@ -395,9 +395,9 @@ namespace Armory
             SnapshotLog(string.Format(
                 "[Armory]   weapon catalog: {0} defs, {1} obtainable (craft/buy/research)",
                 catalog.Count, obtainable));
-            for (int i = 0; i < snapshot.Demand.Count && i < 10; i++)
+            for (int i = 0; i < snapshot.Upgrades.Count && i < 10; i++)
             {
-                DemandRow row = snapshot.Demand[i];
+                UpgradeRow row = snapshot.Upgrades[i];
                 string gain = row.NewCount == row.Wants.Count
                     ? "new"
                     : row.AverageGain.ToString("0%");
@@ -415,9 +415,9 @@ namespace Armory
                     row.Need,
                     gain,
                     row.Section,
-                    row.Section == DemandSection.Owned
+                    row.Section == UpgradeSection.Owned
                         ? "owned"
-                        : row.Section == DemandSection.Research
+                        : row.Section == UpgradeSection.Research
                             ? (row.MissingResearch ?? "locked")
                             : row.CraftableNow
                                 ? "craft " + row.BenchLabel

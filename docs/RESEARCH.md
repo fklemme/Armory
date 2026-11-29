@@ -432,6 +432,12 @@ no compile-time reference, no hard dependency, safe in Core-only games.
 
 ## Integration plan (Armory milestones 3–4)
 
+> **Historical.** This is the plan as written for 0.3.0-0.6.0. Several parts were
+> later replaced: the SS QuickSwitch baseline was removed in 0.14.0, backups became
+> Sidearm 1 / Sidearm 2 in 0.11.0, and Armory now aligns SS's hand preference. The
+> current design is in [`SIDEARMS.md`](SIDEARMS.md) and
+> [`ARCHITECTURE.md`](ARCHITECTURE.md).
+
 ### M3 — primary coexistence (implemented in 0.3.0)
 
 1. Detect SS by packageId `PeteTimesSix.SimpleSidearms`; resolve types by name
@@ -522,7 +528,7 @@ display; remembered-but-absent weapons are not candidates.
 ## Automated live-save testing
 
 Reusable procedure and scripts: [`docs/TESTING.md`](TESTING.md),
-`tools/Test-Armory.ps1` (earlier: a copy-in scaffold). Findings from
+`tools/Test-Armory.ps1`. Findings from
 loading a real 12-colonist save with the user's 73-mod list in an isolated
 `-savedatafolder`:
 

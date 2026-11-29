@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.15.0** · RimWorld **1.6** · packageId **`kruecke.armory`**
+**Version 0.16.0** · RimWorld **1.6** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -29,67 +29,51 @@ Four tabs: **Colonists**, **Weapons**, **Upgrades**, **Log**.
 | Workspace | `C:\Users\mail\Projects\Rimworld Mods\Armory` |
 | Game install | `C:\Program Files (x86)\Steam\steamapps\common\RimWorld` |
 | Junction | `...\RimWorld\Mods\Armory` → workspace |
-| Current milestone | 0-6 complete; 7 (Simple Sidearms hand alignment) done in 0.12.0; range/role scoring in 0.8.0, persona guard in 0.8.1, encoding fix in 0.8.2, interface wording pass in 0.8.3, tab rename/width pass in 0.8.4, icon/tab-order pass in 0.8.5, simplified icon in 0.8.6, release text/defaults/banner pass in 0.9.0, colonist-bar order in 0.9.1, release staging and `Best vs current` in 0.9.2, typed hand/auto-align/passion in 0.10.0, list/UI polish in 0.10.1, backup safety/unusable-baseline fixes in 0.10.2, double-click map jumps in 0.10.3, comparison/material/role insights in 0.10.4, accuracy-column/table-layout polish in 0.10.5, percent accuracy/cost icons in 0.10.6, named craft bills in 0.10.7, pending-job duplicate guard in 0.10.8, market value columns in 0.10.9, value/layout polish in 0.10.10, blocked-reason spacing fix in 0.10.11, sidearm loadouts in 0.11.0, stale-sidearm cleanup and persistent diagnostics in 0.11.1, Simple Sidearms hand-preference alignment in 0.12.0, blocked Sidearm 2 clarity and extra-sidearm cleanup in 0.12.1, Pick Up And Haul cargo exclusion and missing SS sidearm memory repair in 0.12.2, accurate drop-first blockers in 0.12.3, management safety and consistency pass in 0.12.4, phantom SS sidearm memory cleanup in 0.12.5, scripted save test driver in 0.13.0, plan model and correctness pass in 0.14.0, GUI redesign in 0.15.0 |
+| Changes | [`CHANGELOG.md`](CHANGELOG.md) |
 
 ---
 
 ## What it does
 
 ### Colonists
-For every free colonist, including pawns in pods/caskets:
+Every free colonist, including pawns in pods and caskets (greyed out, with the
+container). The list follows the **colonist bar** order; drag a portrait to reorder
+both.
 
-The list follows the **colonist bar** at the top of the screen — the same order
-as the portraits, which defaults to join order. Drag a portrait to reorder both
-the bar and this list.
+**List (left):** one line per colonist with the hand weapon, Sidearm 1, Sidearm 2
+(with Simple Sidearms) and Armory's status: a coloured dot and a short text such as
+`Fully equipped`, `Equip Charge lance` or `No usable Sidearm 2`. Hover the status for
+the full plan. Double-click a row to close Armory and jump to the colonist.
 
-- a multi-line **Weapons** block with one line each for **Hand**, **Sidearm 1**
-  and **Sidearm 2**;
-- a **`Best vs current`** column comparing the best available hand candidate
-  with the logical hand weapon; negative means the current weapon is still better.
-  When the equipped weapon is the other hand type, the column says `switch type`
-  instead of a meaningless percentage;
-- a **hand slot** ranking of one type, `ranged` or `melee`, with the best
-  available upgrade; the type is derived automatically and can be overridden per
-  colonist;
-- a **ranged role** (`CQB`, `Assault`, `Line`, `Marksman`) and preferred
-  engagement distance, derived from the colonist's actual accuracy curve and genes,
-  or fixed with a per-colonist override; melee pawns have no ranged role;
-- with Simple Sidearms, **Sidearm 1** is the opposite-type slot and **Sidearm 2**
-  is an optional ranged complement chosen to cover a real range gap, with SS's
-  slot/mass/selection blockers on each candidate;
-- SS's own default ranged / preferred melee preference is aligned with the
-  Armory hand. The white default dots and the equipped-first gizmo icon then
-  follow the same weapon Armory displays in the Hand slot;
-- when Simple Sidearms draws a sidearm in combat, the hand line keeps the
-  logical hand and marks it `(stowed)`, while the drawn sidearm is marked
-  `(drawn)`; Armory pauses weapon changes until SS stows it. Outside combat an
-  **unremembered** sidearm is treated as temporary: Armory restores the
-  remembered hand and drops a Sidearm 2 that no longer covers a range gap. A
-  remembered sidearm that still fills a gap is left to Simple Sidearms;
-- double-click a row to close Armory, move the camera to that colonist and select
-  them on the map;
-- a full ranked list with a status per candidate and an expandable factor ledger;
-- a separate `Cannot equip` list for biocoded/bonded/role-restricted weapons;
-- an `Automation blocked:` or `Automation paused:` reason when the planner cannot
-  act (manual weapon change, swap cooldown, drafted, pacifist, downed, bonded
-  weapon, Simple Sidearms job, and so on).
+**Detail (right):**
 
-Ranged and melee weapons are never compared in one ranking. Every pawn has a
-hand type, so a ranged pawn only considers ranged hand weapons and a melee pawn
-only considers melee hand weapons. If the equipped weapon is the other type,
-Armory automatically switches to the best ready weapon of the chosen type; the
-old weapon is dropped by the normal equip job. The type is chosen from the
-player's per-pawn override, then a bonded weapon, a ranged-blocking shield belt,
-Brawler, shooting/melee passion, and finally skill. When no signal prefers melee,
-ranged is the default. Without Simple Sidearms only the Hand line is shown; the
-pawn detail notes that sidearm slots require Simple Sidearms.
+- a header with the hand type and ranged role, each with a menu to override it
+  per colonist (saved with the colony);
+- the **plan banner**: what Armory does next (`Next: equip ...`), why it is not acting
+  (`Not acting: drafted`, a manual-change pause, a Simple Sidearms forced weapon ...),
+  or `Fully equipped`;
+- notes only when something needs attention (a bonded weapon not in hand, extra
+  sidearms waiting for cleanup, ...);
+- three **slot cards** (Hand, Sidearm 1, Sidearm 2) with the carried weapon, its
+  score and what would change. Click a card to see that slot's candidates;
+- the **candidate table** of the selected slot: rank, status, score and gain against
+  the carried weapon. Click a row for its factor ledger. Weapons that can never be
+  used (biocoded, bonded, role-restricted) are folded under `[+] Cannot equip`.
+
+Colours keep one meaning everywhere: green ok, blue a planned action, amber waiting
+or blocked, red cannot, grey unavailable.
+
+Ranged and melee weapons are never compared in one ranking. Every colonist has a
+hand type (see below); if the equipped weapon is the other type, Armory switches to
+the best ready weapon of the right type. Without Simple Sidearms only the hand is
+managed.
 
 ### Weapons
 Every loose weapon on the map with:
 
 - base market value in silver as the second column, followed by raw DPS, generic
-  DPSA, armor penetration, separate accuracy columns for
-  Close/Short/Medium/Long (shown as percentages), range and the best-ready colonist;
+  DPSA, armor penetration, accuracy for Close/Short/Medium/Long (own columns on wide
+  windows, otherwise in the DPSA tooltip), range and the best-ready colonist;
 - sortable comparison headers for every stat, including each accuracy band and value;
 - role filters for **All / Melee / CQB / Assault / Line / Marksman**, so the same
   list can answer "what is best for a line shooter?" without changing the pawns;
@@ -130,7 +114,7 @@ colonist, minus what the colony already owns. It answers "what could we make,
 research, or buy next?" instead of "who would pick up the leftovers on the
 floor?"
 
-This demand plan is calculated lazily while the Upgrades tab is open. The
+This list is calculated lazily while the Upgrades tab is open. The
 combat snapshot used by the planner does not build or carry it.
 
 Stuffable weapons are split by material, so a steel knife and a plasteel knife
@@ -249,10 +233,10 @@ The preferred distance is automatic by default:
   role; high skill with normal long-range accuracy produces a marksman;
 - `CQB` is 12 tiles or less, `Assault` 13–22, `Line` 23–30 and `Marksman` 31+.
 
-The pawn detail has a `Change range` button for a per-pawn ranged-role override.
+The colonist detail has a **Range** menu for a per-colonist ranged-role override.
 Overrides are saved with the colony (not the mod settings) and survive save/load.
-`Auto` returns to the derived role. The separate `Change type` button controls
-the ranged/melee hand type.
+`Auto` returns to the derived role. The **Type** menu next to it controls the
+ranged/melee hand type.
 
 A small deterministic personal preference and a sequential duplicate penalty
 keep equal pawns from becoming clones. Both are controlled by **Squad variety**
@@ -281,8 +265,8 @@ not apply to hypothetical new copies.
 Session decision log for the planner: time, colonist, action, weapon, and the
 reason the action was taken. Actions are `Equip hand weapon`, `Queue Sidearm 1`,
 `Queue Sidearm 2`, `Drop sidearm`, `Drop extra sidearm`, `Skip upgrade`,
-`Drop failed`, `Queue sidearm restore`, `Remember SS sidearm`, `Forget SS sidearm`
-and `Align SS hand`. Sidearm pickups are logged when the job is queued, not when
+`Drop failed`, `Queue sidearm restore`, `Remember SS sidearm`, `Forget SS sidearm`,
+`Align SS hand`, `Manual change: pause` and `Reclaim dropped weapon`. Sidearm pickups are logged when the job is queued, not when
 it completes. Routine candidate and cooldown skips are not logged. Newest first,
 clearable.
 
@@ -296,7 +280,7 @@ folder. The newest five sessions are kept.
 ## Build
 
 ```
-dotnet build Armory\Source\Armory\Armory.csproj
+dotnet build Source/Armory/Armory.csproj -c Release
 ```
 
 Output: `Armory\Assemblies\Armory.dll`.
@@ -346,12 +330,8 @@ available" on a fresh map. Instead every usable-in-principle weapon is ranked:
   job` — soft blockers the player can fix;
 - biocoded/bonded/role restrictions — hard blockers, shown under `Cannot equip`.
 
-The header shows both lines when they differ:
-
-```
-Best available:  bolt-action rifle    Score 64 (+12% vs current)
-Highest-scoring hand weapon: plasteel knife    Score 70 (+40% vs current)  - Forbidden
-```
+When the highest-scoring weapon is blocked, the slot card and the candidate table
+show it with its blocker, while Armory still acts on the best weapon that is ready.
 
 ### What counts as a weapon
 
@@ -398,8 +378,7 @@ Vanilla has **no weapon-specific age gate**. `EquipmentUtility.CanEquip`
 applies developmental-stage filtering only to apparel; `Violent` work tags come
 from backstory/traits/genes/kind, not age. Children can equip weapons.
 
-Default minimum age is **3**, slider range **0–18**. A stored value of `13`
-from settings created before 0.2.2 is migrated to `3` once.
+Default minimum age is **3**, slider range **0–18**.
 
 ### Automation
 
@@ -434,163 +413,35 @@ Every hand and sidearm action, with its reason, goes to the **Log** tab.
 
 ### Simple Sidearms coexistence
 
-Simple Sidearms is detected by packageId and read **entirely through
-reflection**, so Armory still loads in a Core-only game and does not break when
-Simple Sidearms changes. Load order does not matter: Armory resolves the SS
-types lazily when it first needs them, so it works with Armory loaded before or
-after Simple Sidearms.
+Simple Sidearms (SS) is optional and read **entirely through reflection**, so Armory
+loads in a Core-only game, in any load order, and survives SS updates. Any
+reflection failure switches the integration off for the session with one warning.
 
-SS keeps exactly one weapon in `equipment.Primary` — the **hand** — and extra
-weapons in the pawn's inventory — the **bag**. Its per-pawn primary mode
-(`Ranged`, `Melee`, `BySkill`) says which type SS keeps in hand; it is not a
-separate inventory category. SS's per-weapon sidearm limits are checked when a
-weapon is picked up as a sidearm, not when it is equipped as the hand; SS's total
-count/weight budgets can still include the hand. That is why a 2 kg Monosword can
-be a melee hand weapon but not a melee sidearm under SS's Basic preset.
+With SS, every colonist gets three logical slots: **Hand** (SS's primary mode decides
+ranged or melee), **Sidearm 1** (the opposite type) and an optional ranged
+**Sidearm 2** that is only added when it closes a real range gap. Armory:
 
-Armory therefore models three logical slots when Simple Sidearms is active and
-respected:
+- respects SS's forced weapon, forced unarmed and prefer-unarmed states and leaves
+  those colonists alone;
+- aligns SS's default ranged / preferred melee weapon with the Armory hand, so SS's
+  white default dots and the first gizmo icon follow the Hand slot;
+- validates every candidate with SS's own rules (slots, mass, selection, pacifist
+  tools, biocoding) and explains SS's blockers (`All sidearm slots are full`,
+  `Can't carry (...)`, `Too heavy for a ranged sidearm`);
+- reconciles the carried set: duplicates, unusable sidearms and weapons beyond the
+  plan are dropped with SS's intentional-drop API; one usable fallback is kept until
+  a replacement is ready;
+- changes SS memory only through SS's own API (never by editing its list), for
+  example to forget a remembered weapon the colonist no longer has.
 
-- **Hand** = the colonist's Simple Sidearms hand type. Armory may upgrade it with
-  a better weapon of the same type via the vanilla `Equip` job. The logical hand
-  is the best carried ranged weapon at the pawn's preferred range, not whichever
-  weapon SS is currently holding; SS can temporarily draw Sidearm 2 for a close
-  target without confusing the plan.
-- **Sidearm 1** = the opposite type. Ranged pawns get a melee sidearm; melee
-  pawns get a ranged sidearm. It is picked from loose weapons with SS's slot,
-  mass, selection, pacifist-tool, biocoding and role rules applied.
-- **Sidearm 2** = an optional ranged complement. It is chosen by range-gap
-  coverage, not raw DPS: Armory compares the Hand + Sidearm 1 profile across
-  Close/Short/Medium/Long bands. A band is weak when it is below the loadout's own
-  strongest band; a candidate only earns credit for closing that existing gap, and
-  must improve its best weak band by the upgrade threshold. A carried Sidearm 2 is
-  chosen the same way, and is only replaced by a candidate with clearly better
-  coverage. A sniper hand often pairs with a pistol or light
-  SMG; an assault rifle often needs no second sidearm. If SS has no free slot,
-  the second sidearm stays empty and the reason is shown. The detail list puts
-  gap-closing options first and marks ready weapons that add no coverage as
-  `No useful gap`.
+SS's primary mode is **per colonist**; changing SS's global default only affects new
+colonists. Use the SS gizmo on a colonist to switch it. Turning **Respect Simple
+Sidearms** off hands the hand type back to Armory's own assignment.
 
-Ranged and melee are never ranked against each other. Armory's own per-pawn
-best carried hand is the hand, and Simple Sidearms' default is aligned to it.
+**Pick Up And Haul** cargo in a colonist's inventory is never counted, remembered or
+dropped. If PUAH is loaded but unreadable, Armory leaves that inventory alone.
 
-When **Respect Simple Sidearms** is on (default):
-
-- a forced weapon, forced unarmed, or prefer-unarmed state is an automation veto;
-- Armory always sets SS's
-  `DefaultRangedWeapon` / `PreferredMeleeWeapon` to the Armory hand and remembers
-  that hand through SS's own API. The white default dots and the equipped-first
-  gizmo icon then follow the Armory Hand slot. This also clears the temporary
-  diagonal marker from the hand;
-- Armory waits until SS has switched the pawn to its role type before adding a
-  sidearm, because adding the other type while the wrong weapon is in hand invites
-  SS to promote it;
-- explicit hand blockers remain visible as `Requires a ranged hand` or
-  `Requires a melee hand`;
-- pawns currently running `EquipSecondary` / `ReequipSecondary` /
-  `ReequipSecondaryCombat` are skipped;
-- if SS draws a sidearm in combat, Armory keeps the logical hand visible as
-  `(stowed)`, marks the drawn weapon `(drawn)`, and waits for SS to stow it
-  before swapping weapons. Outside combat Armory aligns SS's hand preference and
-  restores the hand, even when the sidearm in hand is remembered and useful. A
-  remembered **no-gap Sidearm 2** is restored and removed. A draw no longer
-  registers as a manual hand change;
-
-Sidearm management is on by default; when enabled it:
-
-- adds Sidearm 1 via Simple Sidearms' `EquipSecondary` job;
-- adds Sidearm 2 only when it improves a weak range band, SS has room, and the
-  weapon is legal;
-- validates every candidate with `CanPickupSidearmInstance`, so SS slot, mass,
-  selection, pacifist-tool, biocoding, and role rules all apply;
-- reconciles the carried set instead of only adding: duplicates, unusable
-  sidearms and weapons beyond the plan are dropped automatically;
-- drops an extra melee weapon from a melee colonist even though melee is not a
-  valid sidearm slot for that colonist;
-- drops an equippable melee/ranged item that Simple Sidearms remembers as a
-  sidearm but Armory does not classify as a weapon (for example a modded beer
-  bottle). A remembered item that is not equippable as a weapon is only forgotten
-  from Simple Sidearms and stays in the inventory. Work tools and fire
-  extinguishers are never touched;
-- drops a Sidearm 2 whose range gap disappeared after a hand or Sidearm 1 change,
-  after trying a useful replacement first;
-- keeps one usable wrong-type fallback until a legal replacement is ready, so a
-  cleanup never deliberately leaves the pawn weaker;
-- replaces one slot at a time, drops the old weapon first, and restores it if SS
-  rejects the replacement;
-- uses the same claims, per-pawn cooldown, and manual-change protection as hand
-  upgrades;
-- never acts on a pawn with a forced/unarmed/prefer-unarmed SS state;
-- never auto-adds or auto-drops named work tools, fire extinguishers, or
-  non-weapon stat-boost items; an equippable item that SS itself treats as a
-  sidearm (for example a modded beer bottle) is dropped as described above;
-  real weapons with stat offsets are still weapons.
-
-Armory does **not** edit Simple Sidearms' remembered-weapon list by hand. It uses
-SS's own APIs: `InformOfAddedPrimary` to remember the chosen hand,
-`SetRangedWeaponTypeAsDefault` / `SetMeleeWeaponTypeAsPreferred` for the hand
-preference, `InformOfAddedSidearm` to repair a carried sidearm whose memory was
-lost, `ForgetSidearmMemory` for a remembered non-weapon that must not stay in the
-SS set, and `DropSidearm` with `intentionalDrop` and `unmemorise` for weapons it
-deliberately removes. The last is the sanctioned way to prevent an immediate
-retrieval loop. If SS still restores a weapon that is beyond the plan after a
-downing, Armory drops the extra on its next pass and restores the planned
-weapon. The old `Multiple backups` manual instruction is gone.
-
-SS sorts the carried icons by equipped first, then market value. Armory does
-**not** reorder the gizmo. Aligning the preference and restoring the hand makes
-the hand the equipped, default weapon, so it naturally appears first and carries
-the white dots; the remaining sidearms follow SS's value sort.
-
-Disabling SS's automatic re-equip is no longer required for hand consistency.
-It still gives Armory full control of sidearm restoration; if SS re-equips
-instead, Armory may drop an extra afterwards.
-
-Simple Sidearms reports two different capacity failures with terse text. Armory
-expands them so they cannot be confused:
-
-- `All sidearm slots are full` - the SS slot **count** limit is reached;
-- `Can't carry (X kg, Y kg free)` - the weapon does not fit in the pawn's
-  remaining inventory **weight**, even when a slot is free.
-
-SS's mass limits still matter. The Basic preset caps a melee sidearm at 1.9 kg
-and a ranged sidearm at 2.7 kg, with 3 total slots including the equipped
-weapon. A 2 kg Monosword or Zeushammer is therefore not a valid melee sidearm
-while a 0.85 kg gladius is. Heavy rifles often fail the single-sidearm cap, so
-Sidearm 2 is often a pistol or light SMG. The Weapons tab shows the blocked
-status with Simple Sidearms' reason, and the colonist detail lists the candidate
-under Sidearm 1 or Sidearm 2 with that blocker. For a drop-first upgrade Armory
-also checks the rules that SS evaluates after its total-slot check. If the weapon
-would still be too heavy or otherwise invalid after freeing a slot, the detail
-row shows that real blocker instead of `Upgrade, replaces current`.
-
-When extra weapons exceed the loadout, cleanup keeps the equipped hand, the
-logical hand, Sidearm 1 and the coverage-selected Sidearm 2.
-If every apparent extra is protected, cleanup waits and the status
-shows `Extra sidearms: keeper conflict` instead of forcing a replacement.
-
-Turning **Respect Simple Sidearms** off hands the hand type back to Armory's own
-automatic assignment; Armory may then disagree with SS's primary mode while
-sidearm management still runs. Leave it on unless you are deliberately taking
-manual control.
-SS's primary mode is **per pawn**. Changing SS's global default only affects
-newly generated pawns; existing colonists keep their own mode. Use the Simple
-Sidearms gizmo on a colonist to switch them to Melee or By skill. A melee-mode
-pawn gets a ranged Sidearm 1, subject to SS's ranged-sidearm cap, and may get a
-second ranged sidearm if it closes another range gap.
-
-### Pick Up And Haul coexistence
-
-Pick Up And Haul is optional and detected by packageId. It stores hauling cargo
-in the pawn's inventory and tracks it in `CompHauledToInventory`. Armory reads
-that set through reflection and excludes it from carried-weapon scoring, Simple
-Sidearms' carried-primary baseline, sidearm counts, SS memory changes, hand
-restoration and every drop path. If Pick Up And Haul is loaded but its cargo state
-cannot be read, Armory blocks sidearm inventory changes for that pawn instead of
-guessing. Modded stackable weapons that PUAH merges into a new stack are not
-recognised as cargo; Armory never auto-drops stacked weapons, so this cannot drop
-cargo. The pawn still gets normal hand and sidearm planning from its equipped
-weapon and actual sidearms.
+Full design, rules and examples: [`docs/SIDEARMS.md`](docs/SIDEARMS.md).
 
 ---
 
@@ -619,21 +470,19 @@ All settings are under **Options → Mod settings → Armory**. The page scrolls
 | Hand candidates shown per colonist | Auto | 1–50 | Auto = 15 without Simple Sidearms, 5 with it |
 | Sidearm candidates shown per colonist | Auto | 1-50 | Auto = 5; Simple Sidearms only |
 | Show blocked candidates by default | on | — | Include candidates that cannot be equipped now |
-| Snapshot refresh interval | 120 ticks | 30-600 | How often the combat lists recalculate; rebuilds are capped to one per the same number of real seconds, so game speed cannot multiply the cost. Upgrades demand is only calculated while that tab is open |
+| Snapshot refresh interval | 120 ticks | 30-600 | How often the combat lists recalculate; rebuilds are capped to one per the same number of real seconds, so game speed cannot multiply the cost. The Upgrades list is only calculated while that tab is open |
 | Write a persistent diagnostic log | on | — | Rolling per-session log in `ArmoryLogs`; newest five kept |
 | Also write the verbose snapshot to `Player.log` | off | — | One-time map-load snapshot in `Player.log` |
 
-Internal: `settingsVersion` (currently 5) drives the age, typed-slot, list-limit
-and range/variety migrations. The 0.9.0 automation defaults apply to new
-settings only; no migration rewrites an existing `autoEquipEnabled` or
-`manageSidearms` value. Per-pawn ranged-role and hand-type overrides are saved in
-the colony, not in mod settings.
+There are no settings migrations: before 1.0, a renamed or removed setting simply
+falls back to its default. Per-colonist ranged-role and hand-type overrides are saved
+in the colony, not in mod settings.
 
 Snapshot rebuilding is deliberately throttled in real time as well as game
 ticks. The combat snapshot is small enough to rebuild while playing, and both it
-and the expensive Upgrades demand plan are built incrementally over frames, so
+and the expensive Upgrades list are built incrementally over frames, so
 the previous complete snapshot and its Upgrades rows stay visible while the
-header shows `updating`. The Upgrades tab shows `Calculating upgrade demand...`
+header shows `updating`. The Upgrades tab shows a calculating message
 only when it has no previous rows to display. The header age is shown in real
 seconds.
 
@@ -643,46 +492,30 @@ seconds.
 
 ```
 Armory/
-  About/About.xml
-  About/Preview.png                mod-list banner
-  About/ModIcon.png                512x512 transparent mod-list/loading icon
-  Defs/MainButtonDefs.xml          MainButtonDef "Armory", order 25
-  Textures/UI/Buttons/MainButtons/IconArmory.png  64x64 crossed-weapons tab glyph
-  Textures/UI/Icons/ArmoryBestStar.png  Upgrades best-option star
-  Assemblies/Armory.dll            build output
-  Source/Armory/
-    Armory.csproj
-    ArmoryMod.cs                   Mod entry, settings, competitor detection
-    ArmorySettings.cs              settings + scrollable options UI
-    ArmoryDiagnostics.cs           persistent per-session diagnostic log
-    ArmoryMapComponent.cs          snapshot cache + planner tick
-    ArmorySnapshotBuilder.cs       colonist/weapon/upgrade analysis, pod lookup
-    ArmoryPlanner.cs               automatic equip jobs, claims, cooldowns
-    ArmoryGameComponent.cs         session decision log, ranged-role and hand-type overrides
-    DebugActions_Armory.cs         log snapshot / unforbid / run planner
-    WeaponFilter.cs                single definition of a real weapon
-    Compatibility/SimpleSidearmsAdapter.cs  reflection-only SS state and rules
-    Model/ArmoryModels.cs          snapshot/candidate/pawn/weapon models
-    Scoring/WeaponPower.cs         pawn-independent power + situational penalty
-    Scoring/PawnFit.cs             pawn fit + optional ledger
-    Scoring/CombatScoring.cs       range profile, preferred distance, roles, variety
-    Scoring/WeaponCatalog.cs       craftable/buyable defs + synthetic scoring probes
-    Scoring/WeaponVariants.cs      per-material probes, costs and stock status
-    Scoring/Eligibility.cs         soft/hard blockers
-    UI/MainTabWindow_Armory*.cs    window shell + one partial file per tab
-    UI/ArmoryStyle.cs              shared palette, pixel-exact rules, bars, cards
-    UI/TextUtil.cs                 rich-text safe measurement/truncation
-  docs/RESEARCH.md                 decompiled-mod + API findings
-  docs/RANGE_AND_ROLES.md          range/role research, design and decisions
-  docs/HANDOFF.md                  exact state and next-step plan
-  docs/TESTING.md                  quick + live-save testing procedure
-  docs/WORKSHOP.md                 Steam Workshop copy + release checklist
-  docs/screenshots/                Workshop gallery images
-  tools/Quicktest-Armory.ps1       isolated quicktest harness
-  tools/Test-Armory.ps1            scripted test on an isolated copy of a real save
-  tools/Generate-ArmoryIcon.ps1    regenerates the tab glyph and ModIcon
-  tools/Generate-ArmoryBanner.ps1  regenerates About/Preview.png from the ModIcon
-  tools/Publish-Armory.ps1         stages a clean Workshop copy and swaps the dev junction
+  About/                       About.xml, Preview.png (banner), ModIcon.png
+  Defs/MainButtonDefs.xml      the Armory main tab (order 25)
+  Textures/UI/                 tab glyph, Upgrades best-option star
+  Assemblies/Armory.dll        build output
+  Source/Armory/               the mod (file map: docs/ARCHITECTURE.md)
+    Planning/                  one plan per colonist: what happens next, or why not
+    Scoring/                   weapon power, pawn fit, range roles, catalog, blockers
+    Compatibility/             Simple Sidearms and Pick Up And Haul, by reflection
+    Model/                     snapshot models and coded reasons
+    UI/                        the window, one partial file per tab, shared style
+    Testing/                   marker-armed test driver (inert in normal play)
+  CHANGELOG.md                 what changed per version
+  docs/HANDOFF.md              current state, decisions, next steps
+  docs/ARCHITECTURE.md         data flow and rules that are easy to break
+  docs/SIDEARMS.md             sidearm design and the Simple Sidearms boundary
+  docs/RANGE_AND_ROLES.md      range/role research and the shipped model
+  docs/RESEARCH.md             API and reference-mod findings
+  docs/TESTING.md              test driver, manual checks, pitfalls
+  docs/WORKSHOP.md             release copy and upload checklist
+  docs/screenshots/            Workshop gallery images
+  tools/Test-Armory.ps1        scripted test on an isolated copy of a real save
+  tools/Quicktest-Armory.ps1   quick test on a generated colony
+  tools/Publish-Armory.ps1     stages a clean Workshop copy
+  tools/Generate-Armory*.ps1   regenerate the icon and banner
 ```
 
 ---
@@ -701,6 +534,7 @@ Armory/
   summary in `Player.log` on every map load.
 - Dev mode actions:
   - **Armory → Log weapon snapshot**
+  - **Armory → Dump colonist state** (the test driver's dump and checks)
   - **Armory → Unforbid loose weapons**
   - **Armory → Run planner now**
 - RimWorld log:
@@ -708,52 +542,17 @@ Armory/
 - Armory logs:
   `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\ArmoryLogs\`
 
-### Isolated test harness
+### Testing
 
-`tools/Quicktest-Armory.ps1` launches RimWorld with:
+- `tools/Test-Armory.ps1` copies a real save and its config to an isolated folder,
+  loads it with the full mod list and lets Armory's built-in driver
+  (`Source/Armory/Testing`, inert without its marker file) dump every colonist, run
+  ticks and scenarios, check invariants and capture screenshots. The report ends with
+  `ARMORY TEST DONE result=PASS|FAIL`.
+- `tools/Quicktest-Armory.ps1` starts a generated colony (Core + Armory, optionally
+  Simple Sidearms) in `%TEMP%\armory-quicktest`.
 
-```
--quicktest -savedatafolder=C:\Users\mail\AppData\Local\Temp\opencode\armorytest
-```
-
-If the target folder has no `Config/ModsConfig.xml`, the script creates one with
-Core + Armory. Pass `-IncludeSimpleSidearms` to create a config with Harmony and
-Simple Sidearms. Your real mod list and settings are never touched. The script
-waits for an `[Armory]` log line, prints Armory lines, and closes the game.
-
-To disable automation in the isolated game and enable diagnostics, write
-`Config/Mod_Armory_ArmoryMod.xml` in that folder:
-
-```xml
-<?xml version="1.0" encoding="utf-8"?>
-<SettingsBlock>
-  <ModSettings Class="Armory.ArmorySettings">
-    <autoEquipEnabled>False</autoEquipEnabled>
-    <manageSidearms>False</manageSidearms>
-    <diagnosticLogging>True</diagnosticLogging>
-    <debugLogging>True</debugLogging>
-  </ModSettings>
-</SettingsBlock>
-```
-
-Manual equivalent:
-
-```powershell
-& "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorldWin64.exe" `
-  -quicktest -savedatafolder="C:\Users\mail\AppData\Local\Temp\opencode\armorytest"
-```
-
-### Live save
-
-`tools/Test-Armory.ps1` copies one real save and the whole `Config` folder into
-an isolated save-data folder and launches it with the full mod list. Armory's
-built-in test driver (`Source/Armory/Testing`, inert without the
-`armory-test.txt` marker) loads the save, dumps every colonist's weapon state,
-runs the game for a number of ticks, lists Armory's decisions, runs invariant
-checks and can capture screenshots of any Armory view. The report ends with
-`ARMORY TEST DONE result=PASS|FAIL`. The real save and config are never modified.
-
-Full procedure, switches, pitfalls and cleanup:
+The real save, config and mod list are never modified. Full procedure:
 [`docs/TESTING.md`](docs/TESTING.md).
 
 ---
@@ -771,8 +570,9 @@ Full procedure, switches, pitfalls and cleanup:
   Persona and unique weapons compare by instance. Duplicates, unusable sidearms,
   and weapons beyond the plan are dropped automatically with Simple Sidearms'
   intentional-drop API. One usable fallback is kept until a replacement is ready.
-- **Sidearm replacements have a brief gap.** Armory drops the old sidearm before
-  queueing the new one, also when a slot is already free. Before dropping it checks
+- **Sidearm replacements can have a brief gap.** With a free Simple Sidearms slot the
+  new sidearm is added first. Without one, Armory drops the old sidearm right before
+  the colonist walks to the new one. Before dropping it checks
   reachability, reservations, duplicates and SS's per-weapon rules, and only treats
   an SS *slot-count* blocker as solvable by the drop; free-space and total-mass
   blockers are not attempted. If SS still refuses or the job cannot be queued, the
@@ -818,62 +618,37 @@ Full procedure, switches, pitfalls and cleanup:
   keep the same decisions plus snapshots across sessions. Pawn automation
   pauses/blocks are shown in the Colonists tab and pawn detail.
 - **English strings are hardcoded**; localization not started.
-- **Steam Workshop publishing** is live: the first item is uploaded and awaiting
-  Steam's automated content check; see [`docs/WORKSHOP.md`](docs/WORKSHOP.md).
 - **RimWorld 1.7** (Waylith/.NET 10) not targeted; the structure is ready for a
   `LoadFolders.xml` split later.
-- Minor alignment imperfections in the tab remain.
 
 ---
 
 ## Roadmap
 
-1. **Milestone 3 — Simple Sidearms primary coexistence** — done in 0.3.0.
-   - reflection adapter, no hard reference;
-   - forced states and primary modes respected;
-   - carried-primary baseline and SS job guard prevent most swap loops;
-   - SS state and carried sidearms surfaced in pawn detail.
-2. **Milestone 4 - Sidearm ranking and assignment** - done in 0.4.0;
-   sidearm visibility in 0.5.0; replaced by the typed hand/backup model in 0.6.0.
-   - one typed hand slot (Simple Sidearms mode when active, otherwise Armory's
-     automatic type) and one opposite-type sidearm;
-   - same-type-only upgrades, add-first or drop-first depending on SS slots;
-   - mirrored for ranged and melee pawns;
-   - SS slot/mass/selection checks on every candidate;
-   - hand and sidearm shown separately, never in one cross-type ranking.
-3. **Milestone 5 - Polish**
-   - Upgrades as a build plan (0.7.0): ideal loadout vs owned, craftable/buyable
-     defs, research-locked section, normal-quality estimates;
-   - exotic container scanning;
-   - auto-haul dropped weapons;
-   - raid arming;
-   - localization;
-   - Workshop prep.
-4. **Milestone 6 - Sidearm loadouts** - done in 0.11.0.
-   - Hand, opposite-type Sidearm 1 and optional ranged Sidearm 2;
-   - range-gap coverage for the second sidearm;
-   - carried-set reconciliation, duplicate cleanup and drawn-sidearm handling;
-   - multi-line Colonists rows and Sidearm 1/2 detail sections;
-   - Sidearm 2 demand in Upgrades.
-5. **Milestone 7 - Simple Sidearms hand alignment** - done in 0.12.0.
-   - SS default ranged / preferred melee weapon follows the Armory hand;
-   - chosen hand remembered through SS's own API;
-   - white default dots and equipped-first gizmo order match the Hand slot;
-   - remembered sidearms left in hand are restored once the preference is aligned.
-6. **Later** - joint sidearm-pair optimization, per-pawn sidearm locks if
-   requested, exotic container scanning, auto-haul and raid arming.
+Features are considered complete; the 0.13-0.16 quality round (test driver,
+correctness, GUI, docs and code) is done. Open ideas, none scheduled:
+
+- explain the Upgrades star and Score vs Gain in the tab itself;
+- weapons in transport pods and other containers as candidates;
+- optional auto-haul of dropped weapons;
+- arm everyone from ready stock when a raid starts;
+- localization;
+- RimWorld 1.7.
 
 ---
 
 ## Docs
 
-- [`docs/RESEARCH.md`](docs/RESEARCH.md) — Auto Arm / Equipment Manager /
-  Simple Sidearms internals, vanilla API notes, integration plan.
-- [`docs/HANDOFF.md`](docs/HANDOFF.md) — current state, test evidence, exact
-  next steps, open questions.
-- [`docs/TESTING.md`](docs/TESTING.md) — quick harness and live-save testing,
-  including the isolated copy + temporary scaffold procedure.
-- [`docs/WORKSHOP.md`](docs/WORKSHOP.md) - clean release contents, upload
-  checklist, private-test steps and Workshop page copy.
-- [`docs/SIDEARMS.md`](docs/SIDEARMS.md) - sidearm-loadout design,
-  Simple Sidearms boundary, hand-preference alignment and live-test notes.
+- [`CHANGELOG.md`](CHANGELOG.md) - what changed in each version.
+- [`docs/HANDOFF.md`](docs/HANDOFF.md) - current state, decisions, next steps.
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) - data flow, file map and the
+  rules that are easy to break.
+- [`docs/SIDEARMS.md`](docs/SIDEARMS.md) - sidearm design and the Simple Sidearms
+  boundary.
+- [`docs/RANGE_AND_ROLES.md`](docs/RANGE_AND_ROLES.md) - range/role research and the
+  shipped scoring model.
+- [`docs/RESEARCH.md`](docs/RESEARCH.md) - Auto Arm / Equipment Manager / Simple
+  Sidearms internals and vanilla API notes.
+- [`docs/TESTING.md`](docs/TESTING.md) - test driver, manual checks and pitfalls.
+- [`docs/WORKSHOP.md`](docs/WORKSHOP.md) - release contents, upload checklist and
+  Workshop page copy.

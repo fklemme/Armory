@@ -52,9 +52,9 @@ namespace Armory
         {
             PawnPlan plan = new PawnPlan();
             plan.Hand.Carried = analysis.LogicalHand ?? analysis.Current;
-            plan.Sidearm1.Carried = analysis.BestCarriedBackup;
+            plan.Sidearm1.Carried = analysis.BestCarriedSidearmOne;
             plan.Sidearm2.Carried = analysis.BestCarriedSidearmTwo;
-            plan.Hold = Hold(map, analysis, settings, now);
+            plan.Hold = HoldReason(map, analysis, settings, now);
             if (!analysis.Available || analysis.Pawn == null)
             {
                 return plan;
@@ -86,8 +86,11 @@ namespace Armory
             return plan;
         }
 
-        /// <summary>Why the colonist is not acted on right now, or null.</summary>
-        private static Reason Hold(Map map, PawnAnalysis analysis, ArmorySettings settings, int now)
+        /// <summary>
+        /// Why the colonist is not acted on right now, or null. The plan uses it when it is
+        /// built; the planner asks again with live state right before acting.
+        /// </summary>
+        public static Reason HoldReason(Map map, PawnAnalysis analysis, ArmorySettings settings, int now)
         {
             if (!analysis.Available)
             {
@@ -355,7 +358,7 @@ namespace Armory
                 SimpleSidearmsAdapter.GetMissingRememberedWeapons(analysis.Pawn);
 
             // Sidearm 1 (the opposite type of the hand).
-            if (analysis.BestCarriedBackup == null)
+            if (analysis.BestCarriedSidearmOne == null)
             {
                 string wait = RetrievalWait(analysis, missing, roleRanged, now);
                 SidearmCandidate add = wait != null ? null : FindAdd(plan, analysis, one,
@@ -377,18 +380,18 @@ namespace Armory
                 return;
             }
             if (settings.replaceWorseSidearms && SimpleSidearmsAdapter.CanDropSidearms &&
-                Eligibility.IsDroppableSidearm(analysis.BestCarriedBackup))
+                Eligibility.IsDroppableSidearm(analysis.BestCarriedSidearmOne))
             {
-                float minimum = Mathf.Max(analysis.BestCarriedBackupScore, 0.01f) * (1f + threshold);
+                float minimum = Mathf.Max(analysis.BestCarriedSidearmOneScore, 0.01f) * (1f + threshold);
                 SidearmCandidate upgrade = FindUpgrade(plan, analysis, one, analysis.SidearmCandidates,
                     false, minimum, threshold, now, reserved);
                 if (upgrade != null)
                 {
                     plan.Add(UpgradeStep(analysis, upgrade, WeaponSlot.Sidearm1,
-                        analysis.BestCarriedBackup,
+                        analysis.BestCarriedSidearmOne,
                         Mathf.RoundToInt((upgrade.SlotScore /
-                            Mathf.Max(analysis.BestCarriedBackupScore, 0.01f) - 1f) * 100f) +
-                        "% better than carried " + analysis.BestCarriedBackup.LabelCap.StripTags()));
+                            Mathf.Max(analysis.BestCarriedSidearmOneScore, 0.01f) - 1f) * 100f) +
+                        "% better than carried " + analysis.BestCarriedSidearmOne.LabelCap.StripTags()));
                 }
             }
 
@@ -598,7 +601,7 @@ namespace Armory
             return new PlanStep
             {
                 Action = PlanAction.DropSidearm,
-                Slot = analysis.IsBackupType(weapon.def) ? WeaponSlot.Sidearm1 : WeaponSlot.Sidearm2,
+                Slot = analysis.IsSidearmOneType(weapon.def) ? WeaponSlot.Sidearm1 : WeaponSlot.Sidearm2,
                 Drop = weapon,
                 Kind = DecisionKind.DropExtraSidearm,
                 Detail = detail
@@ -612,7 +615,7 @@ namespace Armory
                 Action = PlanAction.AddSidearm,
                 Slot = slot,
                 Target = candidate.Weapon.Thing,
-                Kind = slot == WeaponSlot.Sidearm2 ? DecisionKind.EquipSidearmTwo : DecisionKind.EquipBackup,
+                Kind = slot == WeaponSlot.Sidearm2 ? DecisionKind.EquipSidearmTwo : DecisionKind.EquipSidearmOne,
                 Detail = detail
             };
         }
@@ -627,7 +630,7 @@ namespace Armory
                 Target = candidate.Weapon.Thing,
                 Drop = current,
                 DropFirst = !candidate.Ready,
-                Kind = slot == WeaponSlot.Sidearm2 ? DecisionKind.EquipSidearmTwo : DecisionKind.EquipBackup,
+                Kind = slot == WeaponSlot.Sidearm2 ? DecisionKind.EquipSidearmTwo : DecisionKind.EquipSidearmOne,
                 Detail = detail
             };
         }
@@ -673,7 +676,7 @@ namespace Armory
             {
                 ThingWithComps weapon = analysis.CarriedWeapons[i];
                 if (weapon == null || weapon.def == null || weapon == analysis.Current ||
-                    weapon == analysis.LogicalHand || weapon == analysis.BestCarriedBackup ||
+                    weapon == analysis.LogicalHand || weapon == analysis.BestCarriedSidearmOne ||
                     weapon == analysis.BestCarriedSidearmTwo ||
                     (melee ? !weapon.def.IsMeleeWeapon : !weapon.def.IsRangedWeapon))
                 {

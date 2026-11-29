@@ -7,11 +7,11 @@ namespace Armory
     public enum DecisionKind
     {
         EquipHand,
-        EquipBackup,
+        EquipSidearmOne,
         SkipUpgrade,
-        DropBackup,
+        DropForUpgrade,
         DropFailed,
-        RestoreBackup,
+        RestoreSidearm,
         EquipSidearmTwo,
         DropExtraSidearm,
         ForgetSidearmMemory,

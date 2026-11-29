@@ -274,7 +274,7 @@ namespace Armory
 
         /// <summary>
         /// True when the pawn's bonded persona weapon is currently equipped, so Armory
-        /// must not replace the hand weapon. Backups can still be managed.
+        /// must not replace the hand weapon. Sidearms can still be managed.
         /// </summary>
         public bool HandLocked;
 
@@ -328,9 +328,9 @@ namespace Armory
         public ThingWithComps RangedHand;
 
         /// <summary>Best opposite-type weapon already carried (Sidearm 1 baseline).</summary>
-        public ThingWithComps BestCarriedBackup;
+        public ThingWithComps BestCarriedSidearmOne;
 
-        public float BestCarriedBackupScore;
+        public float BestCarriedSidearmOneScore;
 
         /// <summary>Best ranged complement already carried (Sidearm 2 baseline).</summary>
         public ThingWithComps BestCarriedSidearmTwo;
@@ -382,7 +382,7 @@ namespace Armory
         }
 
         /// <summary>True when the weapon belongs in this pawn's opposite-type Sidearm 1 slot.</summary>
-        public bool IsBackupType(ThingDef def)
+        public bool IsSidearmOneType(ThingDef def)
         {
             if (def == null || !RoleIsRanged.HasValue || !SimpleSidearmsAdapter.Active)
             {
@@ -410,7 +410,7 @@ namespace Armory
 
         /// <summary>
         /// True when the equipped hand or any carried weapon already uses this def.
-        /// Used to stop the planner and Demand from adding a second gladius/axe/etc.
+        /// Used to stop the planner and Upgrades from adding a second gladius/axe/etc.
         /// </summary>
         public bool AlreadyCarries(ThingDef def)
         {
@@ -487,8 +487,8 @@ namespace Armory
         /// </summary>
         public bool TryGetSidearmOneReplacement(out float score, out ThingWithComps thing)
         {
-            score = BestCarriedBackupScore;
-            thing = BestCarriedBackup;
+            score = BestCarriedSidearmOneScore;
+            thing = BestCarriedSidearmOne;
             return thing != null && Eligibility.IsDroppableSidearm(thing);
         }
 
@@ -535,11 +535,6 @@ namespace Armory
                 }
                 return null;
             }
-        }
-
-        public float TopDeltaPct
-        {
-            get { return DeltaPct(TopOverall); }
         }
 
         public float TopReadyDeltaPct
@@ -624,12 +619,12 @@ namespace Armory
         public float BestAnyHandScore;
 
         /// <summary>Best pawn that can carry it in the Sidearm 1 slot right now.</summary>
-        public PawnAnalysis BestBackupPawn;
-        public float BestBackupScore;
+        public PawnAnalysis BestSidearmOnePawn;
+        public float BestSidearmOneScore;
 
         /// <summary>Best pawn that could carry it in the Sidearm 1 slot but is blocked.</summary>
-        public PawnAnalysis BestAnyBackupPawn;
-        public float BestAnyBackupScore;
+        public PawnAnalysis BestAnySidearmOnePawn;
+        public float BestAnySidearmOneScore;
 
         /// <summary>Best pawn that can carry it in the Sidearm 2 slot right now.</summary>
         public PawnAnalysis BestSidearmTwoPawn;
@@ -644,7 +639,7 @@ namespace Armory
     }
 
     /// <summary>Where a demand row belongs in the tab, in action-priority order.</summary>
-    public enum DemandSection
+    public enum UpgradeSection
     {
         /// <summary>Recipe available now; the colony can craft it immediately.</summary>
         Craft = 0,
@@ -660,7 +655,7 @@ namespace Armory
     }
 
     /// <summary>One colonist contributing to a demand row.</summary>
-    public sealed class DemandWant
+    public sealed class UpgradeWant
     {
         public string Colonist;
         public WeaponSlot Slot;
@@ -694,17 +689,17 @@ namespace Armory
     /// a colonist appears in every row that would improve their slot, so the wants of
     /// different rows overlap. Owned copies include equipped, carried and loose weapons.
     /// </summary>
-    public sealed class DemandRow
+    public sealed class UpgradeRow
     {
         public ThingDef Def;
         public ThingDef Stuff;
         public string Label;
         public int WantedHand;
-        public int WantedBackup;
+        public int WantedSidearmOne;
         public int WantedSidearmTwo;
         public int Owned;
         public int Forbidden;
-        public DemandSection Section;
+        public UpgradeSection Section;
 
         /// <summary>Per-copy material cost for this variant.</summary>
         public string CostText;
@@ -756,11 +751,11 @@ namespace Armory
         public int NewCount;
         public int TypeSwitchCount;
 
-        public readonly List<DemandWant> Wants = new List<DemandWant>();
+        public readonly List<UpgradeWant> Wants = new List<UpgradeWant>();
 
         public int Wanted
         {
-            get { return WantedHand + WantedBackup + WantedSidearmTwo; }
+            get { return WantedHand + WantedSidearmOne + WantedSidearmTwo; }
         }
 
         /// <summary>Copies that can be used without player action; forbidden stock excluded.</summary>
@@ -788,15 +783,15 @@ namespace Armory
                 {
                     return "-";
                 }
-                if (WantedSidearmTwo > 0 && WantedHand == 0 && WantedBackup == 0)
+                if (WantedSidearmTwo > 0 && WantedHand == 0 && WantedSidearmOne == 0)
                 {
                     return "Sidearm 2";
                 }
-                if (WantedHand > 0 && WantedBackup == 0 && WantedSidearmTwo == 0)
+                if (WantedHand > 0 && WantedSidearmOne == 0 && WantedSidearmTwo == 0)
                 {
                     return "Hand";
                 }
-                if (WantedHand == 0 && WantedBackup > 0 && WantedSidearmTwo == 0)
+                if (WantedHand == 0 && WantedSidearmOne > 0 && WantedSidearmTwo == 0)
                 {
                     return "Sidearm 1";
                 }
@@ -806,9 +801,9 @@ namespace Armory
                 {
                     text = WantedHand + " Hand";
                 }
-                if (WantedBackup > 0)
+                if (WantedSidearmOne > 0)
                 {
-                    text += (text.Length > 0 ? " + " : string.Empty) + WantedBackup +
+                    text += (text.Length > 0 ? " + " : string.Empty) + WantedSidearmOne +
                             " Sidearm 1";
                 }
                 if (WantedSidearmTwo > 0)
@@ -836,12 +831,12 @@ namespace Armory
         public readonly List<WeaponInfo> Weapons = new List<WeaponInfo>();
         public readonly List<PawnAnalysis> Pawns = new List<PawnAnalysis>();
         public readonly List<WeaponAnalysis> WeaponRows = new List<WeaponAnalysis>();
-        public readonly List<DemandRow> Demand = new List<DemandRow>();
+        public readonly List<UpgradeRow> Upgrades = new List<UpgradeRow>();
 
         /// <summary>
-        /// True once the Upgrades demand was built for this snapshot. Demand is expensive
+        /// True once the Upgrades list was built for this snapshot. It is expensive
         /// and the planner never reads it, so it is built lazily by the Upgrades tab.
         /// </summary>
-        public bool DemandBuilt;
+        public bool UpgradesBuilt;
     }
 }

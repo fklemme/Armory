@@ -86,16 +86,6 @@ namespace Armory
                 : "Claimed by " + colonist);
         }
 
-        /// <summary>True for an SS slot-count limit (not mass, not a weapon rule).</summary>
-        public bool IsSlotLimit
-        {
-            get
-            {
-                return Code == ReasonCode.AllSlotsFull || Code == ReasonCode.MeleeSlotsFull ||
-                       Code == ReasonCode.RangedSlotsFull;
-            }
-        }
-
         /// <summary>True when the player can fix it on the map (unforbid, area, path, job).</summary>
         public bool IsWorldState
         {

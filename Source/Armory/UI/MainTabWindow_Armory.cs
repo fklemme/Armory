@@ -55,9 +55,9 @@ namespace Armory
         private Vector2 weaponDetailScroll;
         private Vector2 demandScroll;
         private Vector2 decisionScroll;
-        private ThingDef expandedDemandDef;
-        private ThingDef expandedDemandStuff;
-        private bool showOwnedDemand;
+        private ThingDef expandedUpgradeDef;
+        private ThingDef expandedUpgradeStuff;
+        private bool showOwnedUpgrades;
         private RoleFilter weaponRoleFilter = RoleFilter.All;
         private RoleFilter demandRoleFilter = RoleFilter.All;
         private WeaponSort weaponSort = WeaponSort.Dpsa;
@@ -69,7 +69,7 @@ namespace Armory
         private readonly List<WeaponAnalysis> weaponView = new List<WeaponAnalysis>();
         private readonly Dictionary<WeaponAnalysis, float> weaponViewScores =
             new Dictionary<WeaponAnalysis, float>();
-        private readonly List<DemandRow> demandView = new List<DemandRow>();
+        private readonly List<UpgradeRow> demandView = new List<UpgradeRow>();
 
         private const float RowHeight = 26f;
         private const float HeaderHeight = 22f;
@@ -154,7 +154,7 @@ namespace Armory
                     DrawWeapons(content, snapshot);
                     break;
                 case ArmoryView.Upgrades:
-                    DrawDemand(content, snapshot);
+                    DrawUpgrades(content, snapshot);
                     break;
                 default:
                     DrawDecisions(content, snapshot);
@@ -340,15 +340,6 @@ namespace Armory
                 "Reason: " + (string.IsNullOrEmpty(reason) ? "blocked" : reason),
                 ArmoryStyle.Warn);
             y += 20f;
-        }
-
-        private static Color StatusColor(Candidate candidate)
-        {
-            if (candidate.Ready)
-            {
-                return ArmoryStyle.Ok;
-            }
-            return candidate.Hard ? ArmoryStyle.Bad : ArmoryStyle.Warn;
         }
 
         private static void TipCell(Rect rect, string text)

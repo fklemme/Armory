@@ -256,17 +256,17 @@ namespace Armory
         private static float MaxExistingScore(WeaponAnalysis row)
         {
             float best = row.BestHandScore;
-            if (row.BestBackupScore > best)
+            if (row.BestSidearmOneScore > best)
             {
-                best = row.BestBackupScore;
+                best = row.BestSidearmOneScore;
             }
             if (row.BestAnyHandScore > best)
             {
                 best = row.BestAnyHandScore;
             }
-            if (row.BestAnyBackupScore > best)
+            if (row.BestAnySidearmOneScore > best)
             {
-                best = row.BestAnyBackupScore;
+                best = row.BestAnySidearmOneScore;
             }
             if (row.BestSidearmTwoScore > best)
             {
@@ -374,10 +374,10 @@ namespace Armory
                     bestSlot = WeaponSlot.Hand;
                     bestReady = true;
                 }
-                else if (row.BestBackupPawn != null)
+                else if (row.BestSidearmOnePawn != null)
                 {
                     hasBest = true;
-                    bestPawn = row.BestBackupPawn;
+                    bestPawn = row.BestSidearmOnePawn;
                     bestSlot = WeaponSlot.Sidearm1;
                     bestReady = true;
                 }
@@ -394,10 +394,10 @@ namespace Armory
                     bestPawn = row.BestAnyHandPawn;
                     bestSlot = WeaponSlot.Hand;
                 }
-                else if (row.BestAnyBackupPawn != null)
+                else if (row.BestAnySidearmOnePawn != null)
                 {
                     hasBest = true;
-                    bestPawn = row.BestAnyBackupPawn;
+                    bestPawn = row.BestAnySidearmOnePawn;
                     bestSlot = WeaponSlot.Sidearm1;
                 }
                 else if (row.BestAnySidearmTwoPawn != null)
@@ -466,11 +466,11 @@ namespace Armory
             {
                 return ArmoryStyle.Ok;
             }
-            if (row.BestBackupPawn != null || row.BestSidearmTwoPawn != null)
+            if (row.BestSidearmOnePawn != null || row.BestSidearmTwoPawn != null)
             {
                 return ArmoryStyle.Ok;
             }
-            if (row.BestAnyHandPawn != null || row.BestAnyBackupPawn != null ||
+            if (row.BestAnyHandPawn != null || row.BestAnySidearmOnePawn != null ||
                 row.BestAnySidearmTwoPawn != null)
             {
                 return ArmoryStyle.Warn;
@@ -518,11 +518,11 @@ namespace Armory
                         ref ready, ref hasReady, ref any, ref hasAny);
                 }
 
-                SidearmCandidate backup = FindSidearmCandidate(pawn, row.Weapon);
-                if (backup != null && !backup.AlreadyCarried)
+                SidearmCandidate sidearm = FindSidearmCandidate(pawn, row.Weapon);
+                if (sidearm != null && !sidearm.AlreadyCarried)
                 {
-                    bool readyNow = backup.Ready && IsSidearmReady(pawn, backup);
-                    ConsiderRoleCandidate(pawn, backup.SlotScore, readyNow,
+                    bool readyNow = sidearm.Ready && IsSidearmReady(pawn, sidearm);
+                    ConsiderRoleCandidate(pawn, sidearm.SlotScore, readyNow,
                         WeaponSlot.Sidearm1, ref ready, ref hasReady, ref any, ref hasAny);
                 }
 
@@ -677,7 +677,7 @@ namespace Armory
             {
                 return "Best use is the hand slot. This is the strongest ready hand choice for at least one colonist.";
             }
-            if (row.BestBackupPawn != null)
+            if (row.BestSidearmOnePawn != null)
             {
                 return "Best use is Sidearm 1. Hand use is blocked or not needed, but it is ready as an opposite-type sidearm.";
             }
@@ -689,7 +689,7 @@ namespace Armory
             {
                 return "Best as a hand weapon, but that colonist cannot equip it right now. Open the detail for the blocker.";
             }
-            if (row.BestAnyBackupPawn != null)
+            if (row.BestAnySidearmOnePawn != null)
             {
                 return "Best as Sidearm 1, but that colonist cannot carry it right now. Open the detail for the blocker.";
             }
@@ -957,23 +957,23 @@ namespace Armory
             }
             y += handBlocked ? 8f : 24f;
 
-            if (row.BestBackupPawn != null)
+            if (row.BestSidearmOnePawn != null)
             {
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
                     string.Format("Best as Sidearm 1 for {0} (hand use is blocked or not needed).",
-                        row.BestBackupPawn.Pawn.LabelShort),
+                        row.BestSidearmOnePawn.Pawn.LabelShort),
                     ArmoryStyle.Action);
                 y += 22f;
             }
-            else if (row.BestAnyBackupPawn != null)
+            else if (row.BestAnySidearmOnePawn != null)
             {
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
                     string.Format("Best Sidearm 1 fit: {0}, but blocked",
-                        row.BestAnyBackupPawn.Pawn.LabelShort),
+                        row.BestAnySidearmOnePawn.Pawn.LabelShort),
                     ArmoryStyle.Warn);
                 y += 21f;
                 DrawReasonLine(rect, ref y,
-                    SidearmReasonFor(row.BestAnyBackupPawn, row.Weapon));
+                    SidearmReasonFor(row.BestAnySidearmOnePawn, row.Weapon));
             }
 
             if (row.BestSidearmTwoPawn != null)
@@ -1038,10 +1038,10 @@ namespace Armory
             {
                 PawnAnalysis pawn = pawnScratch[i];
                 Candidate handCandidate = FindCandidate(pawn, row.Weapon);
-                SidearmCandidate backupCandidate = FindSidearmCandidate(pawn, row.Weapon);
+                SidearmCandidate sidearmOneCandidate = FindSidearmCandidate(pawn, row.Weapon);
                 SidearmCandidate sidearmTwoCandidate =
                     FindSidearmTwoCandidate(pawn, row.Weapon);
-                if (handCandidate == null && backupCandidate == null &&
+                if (handCandidate == null && sidearmOneCandidate == null &&
                     sidearmTwoCandidate == null)
                 {
                     continue;
@@ -1051,8 +1051,8 @@ namespace Armory
                 bool holdsIt = pawn.Current == row.Weapon.Thing;
                 float score = handCandidate != null
                     ? handCandidate.Score
-                    : backupCandidate != null
-                        ? backupCandidate.SlotScore
+                    : sidearmOneCandidate != null
+                        ? sidearmOneCandidate.SlotScore
                         : sidearmTwoCandidate.SlotScore;
 
                 DrawCell(new Rect(4f, cursor, nameWidth, 22f), pawn.Pawn.LabelShort,
@@ -1079,15 +1079,15 @@ namespace Armory
                     status = ready ? "Can equip in hand" : reason;
                     color = ready ? ArmoryStyle.Ok : ArmoryStyle.Bad;
                 }
-                else if (backupCandidate != null && backupCandidate.AlreadyCarried)
+                else if (sidearmOneCandidate != null && sidearmOneCandidate.AlreadyCarried)
                 {
                     status = "Already carried; duplicate not added";
                     color = ArmoryStyle.Warn;
                 }
-                else if (backupCandidate != null)
+                else if (sidearmOneCandidate != null)
                 {
-                    bool ready = IsSidearmReady(pawn, backupCandidate);
-                    string reason = SidearmReason(pawn, backupCandidate);
+                    bool ready = IsSidearmReady(pawn, sidearmOneCandidate);
+                    string reason = SidearmReason(pawn, sidearmOneCandidate);
                     status = ready ? "Can carry as Sidearm 1" : reason;
                     color = ready ? ArmoryStyle.Ok : ArmoryStyle.Bad;
                 }
@@ -1139,10 +1139,10 @@ namespace Armory
             {
                 return candidate.Score;
             }
-            SidearmCandidate backup = FindSidearmCandidate(pawn, weapon);
-            if (backup != null)
+            SidearmCandidate sidearm = FindSidearmCandidate(pawn, weapon);
+            if (sidearm != null)
             {
-                return backup.SlotScore;
+                return sidearm.SlotScore;
             }
             SidearmCandidate sidearmTwo = FindSidearmTwoCandidate(pawn, weapon);
             return sidearmTwo == null ? 0f : sidearmTwo.SlotScore;

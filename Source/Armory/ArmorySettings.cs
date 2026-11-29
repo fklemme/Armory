@@ -205,9 +205,9 @@ namespace Armory
                 maxCandidates = Mathf.RoundToInt(listing.Slider(maxCandidates, 1f, 50f));
             }
 
-            bool autoBackupCandidates = maxSidearmCandidates <= 0;
-            listing.CheckboxLabeled("Automatic sidearm candidate limit", ref autoBackupCandidates);
-            if (autoBackupCandidates)
+            bool autoSidearmCandidates = maxSidearmCandidates <= 0;
+            listing.CheckboxLabeled("Automatic sidearm candidate limit", ref autoSidearmCandidates);
+            if (autoSidearmCandidates)
             {
                 maxSidearmCandidates = 0;
                 listing.Label(string.Format(

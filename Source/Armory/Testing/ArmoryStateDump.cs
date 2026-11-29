@@ -73,7 +73,7 @@ namespace Armory.Testing
                 best == null || string.IsNullOrEmpty(best.Blocker) ? "" : " [" + best.Blocker + "]"));
             if (analysis.SidearmState != null)
             {
-                lines.Add(string.Format("  side1  {0}", Label(analysis.BestCarriedBackup)));
+                lines.Add(string.Format("  side1  {0}", Label(analysis.BestCarriedSidearmOne)));
                 lines.Add(string.Format("  side2  {0}{1}", Label(analysis.BestCarriedSidearmTwo),
                     analysis.BestCarriedSidearmTwo == null
                         ? ""

@@ -5,6 +5,13 @@ Newest first. One entry per version. The long per-version notes written up to 0.
 `git show ea492a5:docs/HANDOFF.md`. The tag `v0.6.7-stable` marks the last build
 before the Upgrades (then "Demand") rework.
 
+## 0.16.1 - full candidate tables
+
+- Colonists tab: the candidate table of the selected slot lists every candidate. The
+  detail pane scrolls, so the 5/15-row limit, its two settings and the "N more" line
+  were removed. The `[+] Cannot equip` list is no longer capped at 40.
+- The factor ledger of a hand candidate is computed only when its row is opened.
+
 ## 0.16.0 - docs and code cleanup (quality round, phase 3)
 
 - Docs: this changelog replaces the per-version sections of `docs/HANDOFF.md`, which

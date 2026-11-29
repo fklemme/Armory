@@ -6,8 +6,6 @@ namespace Armory
     public class ArmorySettings : ModSettings
     {
         public float upgradeThreshold = 0.10f;
-        public int maxCandidates;
-        public int maxSidearmCandidates;
         public int scanIntervalTicks = 120;
         public bool showBlocked = true;
         public bool debugLogging;
@@ -29,32 +27,6 @@ namespace Armory
         public int manualCooldownTicks = 15000;
         public bool reclaimDroppedWeapons = true;
 
-        /// <summary>
-        /// Hand-list limit. Zero means automatic: 15 without Simple Sidearms, 5 with it.
-        /// </summary>
-        public int EffectiveMaxCandidates
-        {
-            get
-            {
-                if (maxCandidates > 0)
-                {
-                    return Mathf.Clamp(maxCandidates, 1, 50);
-                }
-                return ArmoryMod.SimpleSidearmsLoaded ? 5 : 15;
-            }
-        }
-
-        /// <summary>Sidearm-list limit. Zero means the automatic default of 5.</summary>
-        public int EffectiveMaxSidearmCandidates
-        {
-            get
-            {
-                return maxSidearmCandidates > 0
-                    ? Mathf.Clamp(maxSidearmCandidates, 1, 50)
-                    : 5;
-            }
-        }
-
         private Vector2 scrollPosition;
         private float contentHeight = 1200f;
 
@@ -62,8 +34,6 @@ namespace Armory
         {
             base.ExposeData();
             Scribe_Values.Look(ref upgradeThreshold, "upgradeThreshold", 0.10f);
-            Scribe_Values.Look(ref maxCandidates, "maxCandidates", 0);
-            Scribe_Values.Look(ref maxSidearmCandidates, "maxSidearmCandidates", 0);
             Scribe_Values.Look(ref scanIntervalTicks, "scanIntervalTicks", 120);
             Scribe_Values.Look(ref showBlocked, "showBlocked", true);
             Scribe_Values.Look(ref debugLogging, "debugLogging", false);
@@ -185,46 +155,6 @@ namespace Armory
             listing.Label(string.Format("Squad variety: {0}%", Mathf.RoundToInt(varietyStrength * 100f)));
             varietyStrength = listing.Slider(varietyStrength, 0f, 1f);
             listing.Label("Adds a small per-colonist weapon preference and makes duplicate top choices less attractive. Set to 0% to disable both.");
-
-            bool autoHandCandidates = maxCandidates <= 0;
-            listing.CheckboxLabeled("Automatic hand candidate limit", ref autoHandCandidates);
-            if (autoHandCandidates)
-            {
-                maxCandidates = 0;
-                listing.Label(string.Format(
-                    "Hand candidates shown per colonist: {0}  (15 without Simple Sidearms, 5 with it)",
-                    EffectiveMaxCandidates));
-            }
-            else
-            {
-                if (maxCandidates < 1)
-                {
-                    maxCandidates = EffectiveMaxCandidates;
-                }
-                listing.Label(string.Format("Hand candidates shown per colonist: {0}", maxCandidates));
-                maxCandidates = Mathf.RoundToInt(listing.Slider(maxCandidates, 1f, 50f));
-            }
-
-            bool autoSidearmCandidates = maxSidearmCandidates <= 0;
-            listing.CheckboxLabeled("Automatic sidearm candidate limit", ref autoSidearmCandidates);
-            if (autoSidearmCandidates)
-            {
-                maxSidearmCandidates = 0;
-                listing.Label(string.Format(
-                    "Sidearm candidates shown per colonist: {0}  (automatic; Simple Sidearms only)",
-                    EffectiveMaxSidearmCandidates));
-            }
-            else
-            {
-                if (maxSidearmCandidates < 1)
-                {
-                    maxSidearmCandidates = EffectiveMaxSidearmCandidates;
-                }
-                listing.Label(string.Format(
-                    "Sidearm candidates shown per colonist (Simple Sidearms only): {0}",
-                    maxSidearmCandidates));
-                maxSidearmCandidates = Mathf.RoundToInt(listing.Slider(maxSidearmCandidates, 1f, 50f));
-            }
 
             listing.CheckboxLabeled("Show blocked candidates by default", ref showBlocked);
 

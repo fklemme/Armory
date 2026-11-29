@@ -76,16 +76,6 @@ namespace Armory
         private const float PawnRowHeight = 26f;
 
 
-        private static int SidearmDisplayLimit
-        {
-            get
-            {
-                return ArmoryMod.Settings == null
-                    ? 5
-                    : ArmoryMod.Settings.EffectiveMaxSidearmCandidates;
-            }
-        }
-
         public override Vector2 RequestedTabSize
         {
             get

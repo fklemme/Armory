@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.16.0** · RimWorld **1.6** · packageId **`kruecke.armory`**
+**Version 0.16.1** · RimWorld **1.6** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -467,8 +467,6 @@ All settings are under **Options → Mod settings → Armory**. The page scrolls
 | Melee score weight | ×1.00 | 0.5–2.0 | Global scoring bias |
 | Combat distance bias | 0 tiles | -5–+5 | Shift all preferred ranges closer (negative) or longer (positive) |
 | Squad variety | 50% | 0–100% | Per-colonist weapon affinity and duplicate top-choice penalty; 0% disables both |
-| Hand candidates shown per colonist | Auto | 1–50 | Auto = 15 without Simple Sidearms, 5 with it |
-| Sidearm candidates shown per colonist | Auto | 1-50 | Auto = 5; Simple Sidearms only |
 | Show blocked candidates by default | on | — | Include candidates that cannot be equipped now |
 | Snapshot refresh interval | 120 ticks | 30-600 | How often the combat lists recalculate; rebuilds are capped to one per the same number of real seconds, so game speed cannot multiply the cost. The Upgrades list is only calculated while that tab is open |
 | Write a persistent diagnostic log | on | — | Rolling per-session log in `ArmoryLogs`; newest five kept |

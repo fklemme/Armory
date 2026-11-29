@@ -53,18 +53,6 @@ namespace Armory
             }
         }
 
-        private static void DrawMoreLine(ref float cursor, float width, int more)
-        {
-            if (more <= 0)
-            {
-                return;
-            }
-            DrawCell(new Rect(32f, cursor, width - 32f, 20f),
-                string.Format("{0} more (limit in Settings > Armory)", more),
-                TextAnchor.MiddleLeft, GameFont.Tiny, ArmoryStyle.Muted);
-            cursor += 20f;
-        }
-
         private static void DrawEmptyLine(ref float cursor, float width, string text)
         {
             DrawCell(new Rect(4f, cursor, width - 8f, 22f), text, TextAnchor.MiddleLeft,
@@ -83,27 +71,10 @@ namespace Armory
                     visibleRanked.Add(pawn.Ranked[i]);
                 }
             }
-            int configuredLimit = ArmoryMod.Settings == null ? 15 : ArmoryMod.Settings.EffectiveMaxCandidates;
-            int limit = Mathf.Min(visibleRanked.Count, Mathf.Max(1, configuredLimit));
+            int limit = visibleRanked.Count;
             if (selectedCandidate >= limit)
             {
                 selectedCandidate = -1;
-            }
-
-            PawnFitContext ledgerContext = null;
-            for (int i = 0; i < limit; i++)
-            {
-                Candidate candidate = visibleRanked[i];
-                if (candidate.Ledger == null)
-                {
-                    if (ledgerContext == null)
-                    {
-                        ledgerContext = PawnFitContext.Create(pawn.Pawn);
-                    }
-                    string ledger;
-                    CombatScoring.Compute(ledgerContext, candidate.Weapon.Thing, out ledger);
-                    candidate.Ledger = ledger;
-                }
             }
 
             if (limit == 0)
@@ -151,10 +122,10 @@ namespace Armory
                 cursor += ArmoryStyle.RowHeight;
                 if (selectedCandidate == i)
                 {
+                    EnsureLedger(pawn, candidate);
                     DrawLedger(ref cursor, width, pawn, candidate);
                 }
             }
-            DrawMoreLine(ref cursor, width, visibleRanked.Count - limit);
 
             if (pawn.Incompatible.Count > 0)
             {
@@ -172,8 +143,7 @@ namespace Armory
                 cursor += 24f;
                 if (showIncompatible)
                 {
-                    int count = Mathf.Min(pawn.Incompatible.Count, 40);
-                    for (int i = 0; i < count; i++)
+                    for (int i = 0; i < pawn.Incompatible.Count; i++)
                     {
                         Candidate blocked = pawn.Incompatible[i];
                         DrawCell(new Rect(32f, cursor, Mathf.Max(40f, width - 332f), 22f),
@@ -194,7 +164,7 @@ namespace Armory
             float worstSidearmOne;
             bool hasReplacementSidearmOne = pawn.TryGetSidearmOneReplacement(out worstSidearmOne, out _);
             float sidearmOneMinimum = Mathf.Max(worstSidearmOne, 0.01f) * (1f + threshold);
-            int limit = Mathf.Min(pawn.SidearmCandidates.Count, SidearmDisplayLimit);
+            int limit = pawn.SidearmCandidates.Count;
             bool manage = ArmoryMod.Settings == null || ArmoryMod.Settings.manageSidearms;
             bool replaceWorse = manage && (ArmoryMod.Settings == null || ArmoryMod.Settings.replaceWorseSidearms);
 
@@ -255,7 +225,6 @@ namespace Armory
                     candidate.SlotScore.ToString("0"), "Combat score for this colonist.", null, null);
                 cursor += ArmoryStyle.RowHeight;
             }
-            DrawMoreLine(ref cursor, width, pawn.SidearmCandidates.Count - limit);
         }
 
         private void DrawSidearmTwoTable(ref float cursor, float width, PawnAnalysis pawn)
@@ -265,7 +234,7 @@ namespace Armory
                 DrawEmptyLine(ref cursor, width, "Sidearm 2 waits until Sidearm 1 is carried.");
                 return;
             }
-            int limit = Mathf.Min(pawn.SidearmTwoCandidates.Count, SidearmDisplayLimit);
+            int limit = pawn.SidearmTwoCandidates.Count;
             if (limit == 0)
             {
                 DrawEmptyLine(ref cursor, width, "No loose ranged weapons that could fill a range gap.");
@@ -352,7 +321,18 @@ namespace Armory
                     gain, gainTip, null, null);
                 cursor += ArmoryStyle.RowHeight;
             }
-            DrawMoreLine(ref cursor, width, pawn.SidearmTwoCandidates.Count - limit);
+        }
+
+        /// <summary>The factor ledger is only computed for the row that is opened.</summary>
+        private static void EnsureLedger(PawnAnalysis pawn, Candidate candidate)
+        {
+            if (candidate.Ledger != null)
+            {
+                return;
+            }
+            string ledger;
+            CombatScoring.Compute(PawnFitContext.Create(pawn.Pawn), candidate.Weapon.Thing, out ledger);
+            candidate.Ledger = ledger;
         }
 
         private static void DrawLedger(ref float cursor, float width, PawnAnalysis pawn, Candidate candidate)

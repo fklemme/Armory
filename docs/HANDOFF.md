@@ -8,7 +8,7 @@ history to [`CHANGELOG.md`](../CHANGELOG.md), code structure and fragile rules t
 
 | | |
 |---|---|
-| Version | **0.16.0** (`About/About.xml`) |
+| Version | **0.16.1** (`About/About.xml`) |
 | Game | RimWorld 1.6.4871, `net472`, `Krafs.Rimworld.Ref` |
 | Build | Clean: 0 warnings, 0 errors |
 | Tests | `tools/Test-Armory.ps1 -Scenario all` passes: 0 fails, 0 warnings |

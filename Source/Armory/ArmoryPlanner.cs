@@ -28,6 +28,19 @@ namespace Armory
         private static readonly Dictionary<int, int> lastIssuedWeapon = new Dictionary<int, int>();
         private static readonly Dictionary<int, int> manualUntil = new Dictionary<int, int>();
         private static readonly Dictionary<long, int> failedDropUntil = new Dictionary<long, int>();
+        // Remembered-but-missing SS entries must stay missing this long before Armory
+        // forgets them (one in-game hour), so SS's own short retrievals can finish.
+        private const int PhantomGraceTicks = 2500;
+        private const int PhantomWatchGapTicks = 12000;
+
+        private struct PhantomWatch
+        {
+            public int First;
+            public int Last;
+        }
+
+        private static readonly Dictionary<int, PhantomWatch> phantomWatch =
+            new Dictionary<int, PhantomWatch>();
         private static int lastPruneTick = -1;
         private static JobDef equipSecondaryDef;
         private static bool equipSecondaryResolved;
@@ -41,6 +54,7 @@ namespace Armory
             lastIssuedWeapon.Clear();
             manualUntil.Clear();
             failedDropUntil.Clear();
+            phantomWatch.Clear();
             lastPruneTick = -1;
             equipSecondaryDef = null;
             equipSecondaryResolved = false;
@@ -350,6 +364,7 @@ namespace Armory
                 // example a drug with an equippable melee verb from another mod).
                 // One mutation per pass; the next fresh snapshot verifies the result.
                 if (CleanStaleSidearms(analysis, now) ||
+                    ForgetPhantomSidearms(analysis, now) ||
                     RepairSidearmMemory(analysis, now, settings))
                 {
                     continue;
@@ -671,6 +686,65 @@ namespace Armory
                 return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Forgets Simple Sidearms memory entries whose weapon the pawn no longer holds
+        /// (sold, destroyed, lost while downed, left behind). SS shows them as faded
+        /// gizmo icons and keeps trying to retrieve a matching weapon, which competes
+        /// with the Armory loadout. Armory re-plans sidearms from the map itself, so a
+        /// remembered-but-missing entry has no job left. A grace period leaves SS time
+        /// for its own short retrievals; forced / default / preferred pairs are never
+        /// touched (see <see cref="SimpleSidearmsAdapter.GetMissingRememberedWeapons"/>).
+        /// One entry per pass, through SS's own ForgetSidearmMemory.
+        /// </summary>
+        private static bool ForgetPhantomSidearms(PawnAnalysis analysis, int now)
+        {
+            Pawn pawn = analysis.Pawn;
+            if (pawn == null || pawn.Drafted || !SimpleSidearmsAdapter.CanForgetSidearmMemory)
+            {
+                return false;
+            }
+            int pawnId = pawn.thingIDNumber;
+            List<SimpleSidearmsAdapter.MissingMemory> missing =
+                SimpleSidearmsAdapter.GetMissingRememberedWeapons(pawn);
+            if (missing.Count == 0)
+            {
+                phantomWatch.Remove(pawnId);
+                return false;
+            }
+
+            PhantomWatch watch;
+            if (!phantomWatch.TryGetValue(pawnId, out watch) ||
+                now < watch.First || now - watch.Last > PhantomWatchGapTicks)
+            {
+                // Start (or restart after a long unobserved gap) the grace period.
+                watch.First = now;
+            }
+            watch.Last = now;
+            phantomWatch[pawnId] = watch;
+            if (now - watch.First < PhantomGraceTicks)
+            {
+                return false;
+            }
+
+            SimpleSidearmsAdapter.MissingMemory entry = missing[0];
+            int before = SimpleSidearmsAdapter.CountRemembered(pawn, entry.Def, entry.Stuff);
+            if (!SimpleSidearmsAdapter.ForgetRememberedPair(pawn, entry.Def, entry.Stuff) ||
+                SimpleSidearmsAdapter.CountRemembered(pawn, entry.Def, entry.Stuff) >= before)
+            {
+                return false;
+            }
+            lastSidearm[pawnId] = now;
+            ArmoryGameComponent.Record(now, pawn, entry.Label,
+                DecisionKind.ForgetSidearmMemory,
+                "Remembered by SS but no longer carried");
+            if (ArmoryMod.Settings != null && ArmoryMod.Settings.debugLogging)
+            {
+                Log.Message(string.Format("[Armory] forgot missing SS sidearm {0} for {1}",
+                    entry.Label, pawn.LabelShort));
+            }
+            return true;
         }
 
         private static bool RepairSidearmMemory(PawnAnalysis analysis, int now,
@@ -1709,6 +1783,19 @@ namespace Armory
             for (int i = 0; i < removeLong.Count; i++)
             {
                 failedDropUntil.Remove(removeLong[i]);
+            }
+
+            remove.Clear();
+            foreach (KeyValuePair<int, PhantomWatch> pair in phantomWatch)
+            {
+                if (now < pair.Value.Last || now - pair.Value.Last > 30000)
+                {
+                    remove.Add(pair.Key);
+                }
+            }
+            for (int i = 0; i < remove.Count; i++)
+            {
+                phantomWatch.Remove(remove[i]);
             }
         }
     }

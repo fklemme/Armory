@@ -1,6 +1,6 @@
 # Handoff / project state
 
-**Snapshot:** Armory **0.12.4**, RimWorld **1.6.4871**.
+**Snapshot:** Armory **0.12.5**, RimWorld **1.6.4871**.
 Build is clean (0 warnings, 0 errors). No test hooks remain in source.
 Git repository on `main`; 0.2.3 through 0.12.4 are committed (0.12.3 and 0.12.4
 in one commit); `v0.6.7-stable`
@@ -43,6 +43,8 @@ Milestones 0-6 are implemented:
   drops, and carried sidearms missing from SS memory are remembered again.
 - **0.12.4 patch**: management safety pass (stale-snapshot gate, live ownership
   checks, manual pause for sidearms, coverage/demand/UI consistency).
+- **0.12.5 patch**: phantom Simple Sidearms memory (remembered weapons the pawn
+  no longer holds) is forgotten through SS's own API after a one-hour grace.
 - **0.12.3 patch**: Sidearm 2 rows show the real post-drop SS blocker instead of
   a false upgrade promise, and redundant Sidearm 2 cleanup no longer causes a
   drop/restore loop.
@@ -50,7 +52,7 @@ Milestones 0-6 are implemented:
 **Next:** polish and release prep. Remaining work is container scanning,
 auto-haul, raid arming, localization, and Workshop screenshots/updates. The
 Workshop item was created with 0.9.2 and updated to 0.10.8; its page is being
-made public. 0.12.4 is not uploaded yet. Upload once the private test is good
+made public. 0.12.4 and 0.12.5 are not uploaded yet. Upload once the private test is good
 enough.
 0.10.0 added the typed hand model, passion-based role assignment and automatic
 hand-type alignment; 0.10.1 polished the UI and list limits; 0.10.2 hardened

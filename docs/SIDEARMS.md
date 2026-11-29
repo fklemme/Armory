@@ -46,8 +46,11 @@ Armory does **not** edit Simple Sidearms' `rememberedWeapons` list directly.
   field/list edits.
 - If Simple Sidearms still retrieves a weapon that is beyond the plan, Armory
   drops it on a later scan and restores the planned weapon if needed.
-- Armory does not prune stale memory entries directly. This is deliberately
-  less invasive and tolerates a short period of imperfection after a downing.
+- Since 0.12.5 Armory forgets **phantom** memory entries (remembered by SS but
+  not held by the pawn) through SS's own `ForgetSidearmMemory`, the same call as
+  the gizmo's right-click "forget", after a one-hour grace so a short SS
+  retrieval after a downing can still finish. It never edits the list directly
+  and never touches the forced weapon. See the 0.12.5 section below.
 
 ### Recommended Simple Sidearms setting
 
@@ -349,6 +352,32 @@ which could drop the real remembered sidearm and interfere with hauling.
 - Verified on the current save: Grant and Jerry regained their remembered steel
   gladius; a synthetic hauled plasteel gladius was ignored and not dropped.
   Build clean: 0 warnings, 0 errors.
+
+## 0.12.5 follow-up: phantom sidearm memory
+
+Simple Sidearms keeps a remembered def + material entry after the weapon is
+gone (sold, destroyed, lost while downed, left behind). The gizmo shows it as a
+faded icon ("Right click to forget about ..."), with the `D` marker when it is
+still the default ranged weapon, and SS keeps trying to retrieve a match. Triss
+remembered a unique carbine she no longer carried.
+
+- `SimpleSidearmsAdapter.GetMissingRememberedWeapons` matches remembered entries
+  against everything the pawn holds (equipment, all inventory including PUAH
+  cargo, carried thing) as a multiset. Unmatched entries are phantoms. The
+  forced weapon (normal or drafted) is never reported; a stale default ranged /
+  preferred melee pair is, since its weapon is gone.
+- The sidearm pass forgets one phantom per pawn per pass with SS's
+  `ForgetSidearmMemory` (removes one entry; clears default/preferred only when
+  no copy remains), after the pawn has shown a phantom for one in-game hour
+  (2500 ticks). The grace restarts after 12000 unobserved ticks (downed, away).
+  Skipped while drafted and under all existing sidearm gates (manual pause, SS
+  forced state, sidearm jobs, cooldown). Logged as `Forget SS sidearm` /
+  `Remembered by SS but no longer carried`.
+- Verified on an isolated copy of the current save: 7 phantoms on 5 colonists
+  (Triss's unique carbine; Banks's unique light SMG and minigun; Hashoytt's
+  marksman rifle and uranium mace; Rathat's anti-materiel rifle; Grant's unique
+  service rifle) were forgotten within 6000 ticks, with no other planner actions
+  and no re-retrieval. Build clean: 0 warnings, 0 errors.
 
 ## 0.12.4 follow-up: safety and consistency
 

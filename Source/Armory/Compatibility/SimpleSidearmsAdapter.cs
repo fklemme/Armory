@@ -469,6 +469,21 @@ namespace Armory.Compatibility
             {
                 return false;
             }
+            return ForgetRememberedPair(pawn, weapon.def, weapon.Stuff);
+        }
+
+        /// <summary>
+        /// Removes one remembered def + material entry through SS's own
+        /// <c>ForgetSidearmMemory</c> (the same call as the gizmo's right-click
+        /// "forget"). SS removes a single list entry; only when no copy remains does it
+        /// also clear a forced / default / preferred setting for that pair.
+        /// </summary>
+        public static bool ForgetRememberedPair(Pawn pawn, ThingDef def, ThingDef stuff)
+        {
+            if (!CanForgetSidearmMemory || pawn == null || def == null)
+            {
+                return false;
+            }
             object comp = GetMemoryComp(pawn);
             if (comp == null)
             {
@@ -476,7 +491,7 @@ namespace Armory.Compatibility
             }
             try
             {
-                object pair = pairConstructor.Invoke(new object[] { weapon.def, weapon.Stuff });
+                object pair = pairConstructor.Invoke(new object[] { def, stuff });
                 forgetSidearmMemoryMethod.Invoke(comp, new[] { pair });
                 return true;
             }
@@ -485,6 +500,179 @@ namespace Armory.Compatibility
                 Disable("ForgetSidearmMemory failed", exception);
                 return false;
             }
+        }
+
+        /// <summary>A remembered SS entry with no matching item on the pawn.</summary>
+        public struct MissingMemory
+        {
+            public ThingDef Def;
+            public ThingDef Stuff;
+            public string Label;
+        }
+
+        /// <summary>
+        /// Remembered SS entries that no held item accounts for. Simple Sidearms shows
+        /// these as faded "missing" gizmo icons ("Right click to forget about ...") and
+        /// may try to retrieve a matching weapon. Matching is a multiset: two remembered
+        /// copies of a pair need two held items. Everything the pawn holds counts
+        /// (equipment, all inventory including hauling cargo, the carried thing), so a
+        /// weapon that is only moving between containers is never reported. Entries
+        /// that are SS's forced weapon (normal or drafted) are skipped, because
+        /// forgetting the last copy would also clear that player lock.
+        /// Returns an empty list when SS is missing or the memory cannot be read.
+        /// </summary>
+        public static List<MissingMemory> GetMissingRememberedWeapons(Pawn pawn)
+        {
+            List<MissingMemory> result = new List<MissingMemory>();
+            if (!Active || pawn == null)
+            {
+                return result;
+            }
+            object comp = GetMemoryComp(pawn);
+            if (comp == null || rememberedWeaponsField == null || pairThingField == null)
+            {
+                return result;
+            }
+            try
+            {
+                IEnumerable memories = rememberedWeaponsField.GetValue(comp) as IEnumerable;
+                if (memories == null)
+                {
+                    return result;
+                }
+
+                List<Thing> held = new List<Thing>();
+                if (pawn.equipment != null && pawn.equipment.Primary != null)
+                {
+                    held.Add(pawn.equipment.Primary);
+                }
+                if (pawn.inventory != null && pawn.inventory.innerContainer != null)
+                {
+                    for (int i = 0; i < pawn.inventory.innerContainer.Count; i++)
+                    {
+                        held.Add(pawn.inventory.innerContainer[i]);
+                    }
+                }
+                if (pawn.carryTracker != null && pawn.carryTracker.CarriedThing != null)
+                {
+                    held.Add(pawn.carryTracker.CarriedThing);
+                }
+
+                // A forced weapon is an explicit player lock and stays. A default
+                // ranged / preferred melee pair whose weapon is gone is stale: SS draws
+                // it with the "D" marker and would keep retrieving it, so it is a
+                // phantom like any other (forgetting it clears that default).
+                object[] protectedPairs =
+                {
+                    ReadPair(forcedWeaponProperty, comp),
+                    ReadPair(forcedWeaponDraftedProperty, comp)
+                };
+
+                for (IEnumerator enumerator = memories.GetEnumerator(); enumerator.MoveNext();)
+                {
+                    object entry = enumerator.Current;
+                    if (entry == null)
+                    {
+                        continue;
+                    }
+                    ThingDef def = pairThingField.GetValue(entry) as ThingDef;
+                    ThingDef stuff = pairStuffField == null
+                        ? null
+                        : pairStuffField.GetValue(entry) as ThingDef;
+                    if (def == null)
+                    {
+                        continue;
+                    }
+
+                    int match = -1;
+                    for (int i = 0; i < held.Count; i++)
+                    {
+                        if (held[i] != null && held[i].def == def && held[i].Stuff == stuff)
+                        {
+                            match = i;
+                            break;
+                        }
+                    }
+                    if (match >= 0)
+                    {
+                        held[match] = null;
+                        continue;
+                    }
+
+                    bool isProtected = false;
+                    for (int i = 0; i < protectedPairs.Length; i++)
+                    {
+                        if (PairEquals(protectedPairs[i], def, stuff))
+                        {
+                            isProtected = true;
+                            break;
+                        }
+                    }
+                    if (!isProtected)
+                    {
+                        result.Add(new MissingMemory
+                        {
+                            Def = def,
+                            Stuff = stuff,
+                            Label = PairLabel(def, stuff)
+                        });
+                    }
+                }
+                return result;
+            }
+            catch (Exception exception)
+            {
+                Disable("reading rememberedWeapons failed", exception);
+                return new List<MissingMemory>();
+            }
+        }
+
+        /// <summary>Number of remembered SS entries for this def + material pair.</summary>
+        public static int CountRemembered(Pawn pawn, ThingDef def, ThingDef stuff)
+        {
+            if (!Active || pawn == null || def == null)
+            {
+                return 0;
+            }
+            object comp = GetMemoryComp(pawn);
+            if (comp == null || rememberedWeaponsField == null || pairThingField == null)
+            {
+                return 0;
+            }
+            try
+            {
+                IEnumerable memories = rememberedWeaponsField.GetValue(comp) as IEnumerable;
+                int count = 0;
+                if (memories != null)
+                {
+                    for (IEnumerator enumerator = memories.GetEnumerator(); enumerator.MoveNext();)
+                    {
+                        if (PairEquals(enumerator.Current, def, stuff))
+                        {
+                            count++;
+                        }
+                    }
+                }
+                return count;
+            }
+            catch (Exception exception)
+            {
+                Disable("reading rememberedWeapons failed", exception);
+                return 0;
+            }
+        }
+
+        private static bool PairEquals(object pair, ThingDef def, ThingDef stuff)
+        {
+            if (pair == null || pairThingField == null)
+            {
+                return false;
+            }
+            ThingDef pairDef = pairThingField.GetValue(pair) as ThingDef;
+            ThingDef pairStuff = pairStuffField == null
+                ? null
+                : pairStuffField.GetValue(pair) as ThingDef;
+            return pairDef == def && pairStuff == stuff;
         }
 
         private static object GetMemoryComp(Pawn pawn)

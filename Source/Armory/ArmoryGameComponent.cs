@@ -54,15 +54,24 @@ namespace Armory
         public static void Record(int tick, Pawn pawn, ThingWithComps weapon, DecisionKind kind,
             string reason)
         {
+            Record(tick, pawn, weapon == null ? null : weapon.LabelCap, kind, reason);
+        }
+
+        /// <summary>Records a decision about a weapon that has no live Thing (for example
+        /// a remembered Simple Sidearms entry whose item is gone).</summary>
+        public static void Record(int tick, Pawn pawn, string weaponLabel, DecisionKind kind,
+            string reason)
+        {
             if (Instance == null)
             {
                 return;
             }
+            string weapon = string.IsNullOrEmpty(weaponLabel) ? "?" : weaponLabel;
             Instance.decisions.Add(new Decision
             {
                 Tick = tick,
                 Colonist = pawn == null ? "?" : pawn.LabelShort,
-                Weapon = weapon == null ? "?" : weapon.LabelCap,
+                Weapon = weapon,
                 Kind = kind,
                 Reason = reason
             });
@@ -74,7 +83,7 @@ namespace Armory
                 "pawn={0}; action={1}; weapon={2}; reason={3}",
                 pawn == null ? "?" : pawn.LabelShort,
                 kind,
-                weapon == null ? "?" : weapon.LabelCap,
+                weapon,
                 reason));
         }
 

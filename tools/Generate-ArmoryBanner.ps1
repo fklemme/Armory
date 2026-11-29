@@ -1,7 +1,7 @@
 # Generates the Armory mod-list banner (About/Preview.png).
 #
-# The banner uses the same transparent crossed-weapons artwork as the tab and
-# ModIcon, so the mod identity stays consistent. The author name is deliberately
+# The banner uses the ModIcon logo (the tab artwork with a light fill and a
+# brass edge), so the mod identity stays consistent. The author name is deliberately
 # omitted; the footer names the supported game version instead.
 #
 #   powershell -ExecutionPolicy Bypass -File .\tools\Generate-ArmoryBanner.ps1
@@ -69,8 +69,8 @@ $footerFont = New-Object System.Drawing.Font("Arial", 9, [System.Drawing.FontSty
 $g.DrawString("ARMORY", $titleFont, $white, 48, 64)
 $g.DrawString($Tagline, $taglineFont, $gold, 49, 154)
 
-$g.DrawString("Range-aware rankings, typed hand and backup slots,", $subtitleFont, $muted, 49, 196)
-$g.DrawString("and a craft / research / buy plan for RimWorld 1.6.", $subtitleFont, $muted, 49, 216)
+$g.DrawString("Weapons and sidearms for every colonist, picked for", $subtitleFont, $muted, 49, 196)
+$g.DrawString("their skills, with a clear reason for every choice.", $subtitleFont, $muted, 49, 216)
 
 # Thin divider keeps the feature strip separate without adding a box.
 $divider = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(80, 217, 164, 65), 1)
@@ -78,7 +78,7 @@ $g.DrawLine($divider, 49, 266, 591, 266)
 $divider.Dispose()
 
 $dot = [string][char]0x00B7
-$g.DrawString("RANGE-AWARE RANKINGS   $dot   HAND + BACKUP SLOTS   $dot   CRAFT / RESEARCH / BUY",
+$g.DrawString("AUTO-EQUIP   $dot   SIMPLE SIDEARMS   $dot   EVERY CHOICE EXPLAINED   $dot   WHAT TO CRAFT NEXT",
     $featureFont, $faint, 49, 284)
 
 # Footer: game version, not the author name.

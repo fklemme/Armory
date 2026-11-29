@@ -1,15 +1,15 @@
 # Generates the Armory main-tab icon and ModIcon.
 #
-# Final design: a balanced crossed sword and rifle, with no frame or background.
-# Both weapons use a 45-degree diagonal and have the same diagonal span, so each
-# touches the same top, bottom, left, and right boundaries. The rifle points left
-# before rotation, so its magazine stays below the barrel. A stepped shaft,
-# detachable magazine, grip, and raised scope make the foreground rifle readable
-# at 64px. The shared bounds are optically centered with enough padding for clean
-# downsampling.
+# A crossed sword and rifle on a shared 45-degree axis, with no frame or
+# background. The sword has a straight blade, a crossguard that clears the rifle
+# and a small round pommel. The rifle is in front, cut free of the sword by a
+# transparent gap; its stepped shaft, magazine, grip and raised scope keep it
+# readable at 64px.
 #
-# The 512px transparent glyph is written to About/ModIcon.png for the mod list
-# and loading screen; the 64px tab icon is the same artwork downsampled.
+# Two renders of the same artwork:
+#   - the 64px main-tab icon in flat grey, because RimWorld tints main buttons;
+#   - the 512px About/ModIcon.png logo for the mod list and the banner, with a
+#     light fill and a brass edge.
 #
 #   powershell -ExecutionPolicy Bypass -File .\tools\Generate-ArmoryIcon.ps1
 #
@@ -20,7 +20,9 @@
 param(
     [string]$Out = (Join-Path (Split-Path -Parent $PSScriptRoot) "Textures\UI\Buttons\MainButtons\IconArmory.png"),
     [string]$ModIconOut = (Join-Path (Split-Path -Parent $PSScriptRoot) "About\ModIcon.png"),
-    [string]$Fill = "#BBBBBB"
+    [string]$Fill = "#BBBBBB",
+    [string]$LogoFill = "#E9EDF1",
+    [string]$LogoOutline = "#D9A441"
 )
 
 $ErrorActionPreference = "Stop"
@@ -33,24 +35,28 @@ function Hex([string]$value)
 
 function New-SwordPath
 {
+    # A straight blade with parallel edges, a flared crossguard, a grip and a round
+    # pommel. The earlier tapered spike with a pointed pommel read as an arrow.
     $p = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $p.FillMode = [System.Drawing.Drawing2D.FillMode]::Winding
     $p.AddPolygon([System.Drawing.PointF[]]@(
-        [System.Drawing.PointF]::new(0, -88),
-        [System.Drawing.PointF]::new(12, 34),
-        [System.Drawing.PointF]::new(32, 34),
-        [System.Drawing.PointF]::new(32, 44),
-        [System.Drawing.PointF]::new(8, 44),
-        [System.Drawing.PointF]::new(8, 72),
-        [System.Drawing.PointF]::new(14, 72),
-        [System.Drawing.PointF]::new(0, 90),
-        [System.Drawing.PointF]::new(-14, 72),
-        [System.Drawing.PointF]::new(-8, 72),
-        [System.Drawing.PointF]::new(-8, 44),
-        [System.Drawing.PointF]::new(-32, 44),
-        [System.Drawing.PointF]::new(-32, 34),
-        [System.Drawing.PointF]::new(-12, 34)
+        [System.Drawing.PointF]::new(0, -92),
+        [System.Drawing.PointF]::new(10, -74),
+        [System.Drawing.PointF]::new(10, 50),
+        [System.Drawing.PointF]::new(-10, 50),
+        [System.Drawing.PointF]::new(-10, -74)
     ))
     $p.CloseFigure()
+    # The crossguard sits low enough to clear the rifle in front.
+    $p.AddPolygon([System.Drawing.PointF[]]@(
+        [System.Drawing.PointF]::new(-30, 46),
+        [System.Drawing.PointF]::new(30, 46),
+        [System.Drawing.PointF]::new(27, 58),
+        [System.Drawing.PointF]::new(-27, 58)
+    ))
+    $p.CloseFigure()
+    $p.AddRectangle([System.Drawing.RectangleF]::new(-5.5, 56, 11, 26))
+    $p.AddEllipse([System.Drawing.RectangleF]::new(-9, 77, 18, 16))
     return $p
 }
 
@@ -190,7 +196,27 @@ function Move-PathMirroredX($path, [float]$scale, [float]$angle, [float]$tx, [fl
     Move-Path $path $scale $angle $tx $ty
 }
 
-function Draw-SimpleRifleLeft($g, [float]$scale, [float]$angle, [float]$cx, [float]$cy, $color, [float]$gapWidth = 0)
+function Fill-Outlined($g, $path, $color, $outline, [float]$outlineWidth)
+{
+    if ($outline -ne $null -and $outlineWidth -gt 0)
+    {
+        $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::Black, $outlineWidth)
+        $pen.LineJoin = [System.Drawing.Drawing2D.LineJoin]::Round
+        $edge = $path.Clone()
+        $edge.Widen($pen)
+        $edge.FillMode = [System.Drawing.Drawing2D.FillMode]::Winding
+        $edgeBrush = New-Object System.Drawing.SolidBrush($outline)
+        $g.FillPath($edgeBrush, $edge)
+        $edgeBrush.Dispose()
+        $edge.Dispose()
+        $pen.Dispose()
+    }
+    $brush = New-Object System.Drawing.SolidBrush($color)
+    $g.FillPath($brush, $path)
+    $brush.Dispose()
+}
+
+function Draw-SimpleRifleLeft($g, [float]$scale, [float]$angle, [float]$cx, [float]$cy, $color, [float]$gapWidth = 0, $outline = $null, [float]$outlineWidth = 0)
 {
     # Fill one winding path instead of layering antialiased components. This
     # removes hairline seams where the stock, receiver, scope, and barrel join.
@@ -219,40 +245,43 @@ function Draw-SimpleRifleLeft($g, [float]$scale, [float]$angle, [float]$cx, [flo
         $gapPen.Dispose()
     }
 
-    $brush = New-Object System.Drawing.SolidBrush($color)
-    $g.FillPath($brush, $rifle)
-    $brush.Dispose()
+    Fill-Outlined $g $rifle $color $outline $outlineWidth
     $rifle.Dispose()
 }
 
-$color = Hex $Fill
-$bmp = New-Object System.Drawing.Bitmap(512, 512, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-$g = [System.Drawing.Graphics]::FromImage($bmp)
-$g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-$g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
-$g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-$g.Clear([System.Drawing.Color]::Transparent)
+function New-Glyph($color, $outline, [float]$outlineWidth, [float]$gapWidth)
+{
+    $bmp = New-Object System.Drawing.Bitmap(512, 512, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+    $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighQuality
+    $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $g.Clear([System.Drawing.Color]::Transparent)
 
-# Normalize each weapon independently to the same approximately 437px square.
-# Their axes still intersect at the canvas center, while their transformed
-# bounding boxes align on all four sides. The rifle is foregrounded so its
-# receiver, magazine, grip, and scope remain intact at the main-tab size.
-$sword = New-SwordPath
-Move-Path $sword 3.46 45 258.5 253.5
-$swordBrush = New-Object System.Drawing.SolidBrush($color)
-$g.FillPath($swordBrush, $sword)
-$swordBrush.Dispose()
-$sword.Dispose()
+    # Both weapons share a 45-degree axis through the canvas centre; the rifle is
+    # in front, cut free of the sword by a transparent gap.
+    $sword = New-SwordPath
+    Move-Path $sword 3.34 45 258.5 253.5
+    Fill-Outlined $g $sword $color $outline $outlineWidth
+    $sword.Dispose()
 
-Draw-SimpleRifleLeft $g 2.53 45 260 260 $color 10
-$g.Dispose()
+    Draw-SimpleRifleLeft $g 2.45 45 260 260 $color $gapWidth $outline $outlineWidth
+    $g.Dispose()
+    return $bmp
+}
 
+# Tab icon: flat grey, because RimWorld tints main-button icons.
+$bmp = New-Glyph (Hex $Fill) $null 0 10
+
+# Mod-list logo: light fill with a brass edge, readable on any background.
+$logo = New-Glyph (Hex $LogoFill) (Hex $LogoOutline) 9 18
 $modDir = Split-Path -Parent $ModIconOut
 if (-not (Test-Path $modDir))
 {
     New-Item -ItemType Directory -Force -Path $modDir | Out-Null
 }
-$bmp.Save($ModIconOut, [System.Drawing.Imaging.ImageFormat]::Png)
+$logo.Save($ModIconOut, [System.Drawing.Imaging.ImageFormat]::Png)
+$logo.Dispose()
 
 $small = New-Object System.Drawing.Bitmap(64, 64, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
 $sg = [System.Drawing.Graphics]::FromImage($small)

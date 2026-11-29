@@ -1,7 +1,8 @@
 # Steam Workshop release copy and checklist
 
-Status: the Workshop item was created with 0.9.2 and updated to 0.10.8 on
-21 November 2026; 0.12.4 and later are not uploaded yet. What changed since is in
+Status: the Workshop item was created with 0.9.2; 0.16.1 was uploaded on
+30 November 2026. The page description and gallery still need the new copy and
+screenshots below. What changed per version is in
 [`CHANGELOG.md`](../CHANGELOG.md). Test locally before uploading an update. Do not
 bump to 1.0 yet.
 
@@ -115,43 +116,69 @@ When the private test passes, set the item to **Public**.
 
 ## Workshop screenshots
 
-Current gallery source: `docs/screenshots/` (1920x1080, 16:9, UI scale 1.25).
-They still show the 0.12.0 layout; retake them with
-`tools/Test-Armory.ps1 -Capture ... -Width 1920 -Height 1080 -UiScale 1.25` before
-the next upload. Upload in this order:
+Gallery source: `docs/screenshots/` (1920x1080, UI scale 1.25), taken with 0.16.1:
 
-1. [`1_colonists.jpg`](screenshots/1_colonists.jpg) - Colonists tab: Hand, Sidearm 1, Sidearm 2, role, status and ranked alternatives.
-2. [`2_weapons.jpg`](screenshots/2_weapons.jpg) - Weapons tab: Value, DPS, AP, per-range accuracy and the best colonist.
-3. [`3_upgrades.jpg`](screenshots/3_upgrades.jpg) - Upgrades tab: material variants, sidearm slots, per-copy costs and what to craft next.
+```powershell
+.\tools\Test-Armory.ps1 -Capture "Colonists:Hashoytt","Colonists:Triss","Weapons","Upgrades" -Width 1920 -Height 1080 -UiScale 1.25
+```
 
-Keep these files as the Workshop gallery source of truth and replace them when
-the UI changes rather than adding version-numbered folders.
+Upload in this order:
+
+1. [`1_colonists.jpg`](screenshots/1_colonists.jpg) - Colonists tab: a fully equipped
+   marksman with Hand, Sidearm 1 and a range-gap Sidearm 2, and the full candidate list.
+2. [`2_colonists_melee.jpg`](screenshots/2_colonists_melee.jpg) - a melee colonist
+   whose best weapon is blocked, with the reason shown.
+3. [`3_weapons.jpg`](screenshots/3_weapons.jpg) - Weapons tab: loose weapons, the best
+   colonist per role and why the top weapon is not used.
+4. [`4_upgrades.jpg`](screenshots/4_upgrades.jpg) - Upgrades tab: what to craft, per
+   material, with costs and gain.
+
+Replace these files when the UI changes rather than adding version-numbered folders.
 
 ## Suggested Workshop description
 
-The current page uses the concise version below. Steam keeps the page
-description on later uploads, so paste this block manually when the copy
-changes. The in-game description still comes from `About.xml`.
+Steam keeps the page description on later uploads, so paste this block manually
+when the copy changes. The in-game description comes from `About.xml`.
 
 ```text
-[b]The right weapon, in the right hands.[/b]
+[b]The right weapon, in the right hands, and a clear answer why.[/b]
 
-Armory is a weapon inspector and automatic manager for RimWorld 1.6. It automatically equips each colonist with the best available weapon for their skills, passions, traits and combat role, and shows what to craft, research or buy next. With Simple Sidearms it also manages an opposite-type sidearm and an optional ranged sidearm chosen to cover a real range gap, aligns SS's default hand with Armory's assignment, and cleans up duplicate or obsolete sidearms. It works especially well with Simple Sidearms.
+Armory keeps every colonist armed with the best weapon the colony has, for that colonist. It picks a weapon for each colonist's skills, traits and preferred fighting distance, walks them over to pick it up, and tells you exactly why a weapon was or was not chosen. When nothing on the map is good enough, it tells you what to craft, research or buy.
 
-This mod started as a fun side project. Bug reports, ideas and contributions are welcome:
-https://github.com/fklemme/Armory
+It works on its own, and gets much better with [url=https://steamcommunity.com/sharedfiles/filedetails/?id=927155256]Simple Sidearms[/url].
 
-Thanks to the creators of Auto Arm, Equipment Manager, and Quartermaster for the inspiration.
-
-[b]Optional integration[/b]
+[h2]What it does[/h2]
 [list]
-[*][url=https://steamcommunity.com/sharedfiles/filedetails/?id=927155256]Simple Sidearms[/url] (recommended)
+[*][b]Automatic loadouts.[/b] Each colonist gets a hand weapon and, with Simple Sidearms, two sidearms: one of the opposite type (a knife for a shooter, a pistol for a brawler) and an optional ranged weapon that is only added when it covers a range the others do not. Colonists pick up upgrades between jobs, one at a time, without dropping their work.
+[*][b]Fit for the colonist, not just the weapon.[/b] Scores use RimWorld's real accuracy at each distance, the colonist's skills and traits, armour penetration and a ranged role (close quarters, assault, line or marksman) that you can override per colonist. Melee and ranged weapons are never compared against each other.
+[*][b]Every decision explained.[/b] The Colonists tab shows each colonist's plan: what happens next, or why nothing happens (drafted, recently changed weapons by hand, a Simple Sidearms forced weapon...). Every candidate is listed with its status: forbidden, unreachable, reserved, biocoded, too heavy, a persona weapon that needs a bond, and so on.
+[*][b]Weapon overview.[/b] The Weapons tab lists loose weapons with value, DPS, armour penetration, accuracy per range and the colonist who would use each one best.
+[*][b]What to make next.[/b] The Upgrades tab lists the weapons that would improve your colonists, split by material, with costs, how many you own and need, and the gain. One click queues the bill on the right bench.
+[*][b]Log.[/b] Every equip, drop and sidearm change is logged with its reason.
 [/list]
 
-[b]Known conflicts[/b]
+[h2]Stays out of your way[/h2]
 [list]
-[*]None so far.
+[*]Never touches drafted, downed, pacifist, prisoner, slave or under-age colonists.
+[*]If you change a colonist's weapon yourself, Armory pauses for that colonist.
+[*]Never unforbids weapons, except ones a colonist dropped when downed.
+[*]Respects Simple Sidearms' forced weapons and works through its own API.
+[*]Pick Up And Haul cargo is never counted or dropped.
+[*]Automatic equipping and sidearm management can each be turned off in the settings; the tabs still work as an inspector.
 [/list]
+
+[h2]Compatibility[/h2]
+[list]
+[*]RimWorld 1.6. No dependencies, no Harmony. Can be added to an existing save.
+[*][b]Simple Sidearms[/b] (recommended) and [b]Pick Up And Haul[/b] are supported and optional.
+[*][b]Auto Arm[/b] and [b]Equipment Manager[/b] manage weapons too. When either is loaded, Armory's automation pauses (the tabs still work), unless you override it in the settings.
+[/list]
+
+[h2]Feedback[/h2]
+Bug reports, ideas and contributions are welcome on GitHub: https://github.com/fklemme/Armory
+A screenshot of the Colonists tab for the colonist in question helps a lot.
+
+Thanks to the creators of Auto Arm, Equipment Manager and Quartermaster for the inspiration.
 ```
 
 ## Update checklist for future versions
@@ -162,7 +189,8 @@ Thanks to the creators of Auto Arm, Equipment Manager, and Quartermaster for the
 3. Upload with **Update on Steam Workshop**.
 4. Paste the current description from **Suggested Workshop description** on
    Steam; re-uploading does not overwrite the page copy.
-5. Replace `docs/screenshots/` and the Workshop gallery when the UI changes.
+5. Replace `docs/screenshots/` and the Workshop gallery when the UI changes (command
+   under **Workshop screenshots**).
 6. Keep `docs\workshop-id.txt` at `3842538224`; the prepare script seeds it into
    `About\PublishedFileId.txt`.
 7. Run `-Restore`.

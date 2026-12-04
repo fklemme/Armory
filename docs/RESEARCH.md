@@ -125,6 +125,34 @@ copy this; it ranks and explains, with a simple global threshold.
 
 ---
 
+## RimWorld 1.7
+
+Checked on 4 December 2026 with 1.7.5028 rev893 (Steam), Armory 0.16.1 and the user's
+1.6 save.
+
+- **Engine:** Unity is replaced by Ludeon's own engine, Waylith (Vulkan), running on a
+  custom .NET 10 CoreCLR (`10.0.15-waylithclr.dev`). `Assembly-CSharp.dll` targets
+  `net10.0` and sits in the game root; there is no `RimWorldWin64_Data` any more.
+- **Old mods keep working.** `RimWorld.runtimeconfig.json` redirects `UnityEngine*` and
+  `Unity.*` to `UnityStubs.dll` (Unity API shims) and turns on lax binding (member
+  signatures, type refs, access checks, Mono string hash codes and float formatting).
+  A `net472` mod built against 1.6 loads unchanged.
+- **Armory:** one `net472` DLL built against `Krafs.Rimworld.Ref` 1.6.4871 runs on
+  both versions. `tools/ApiCheck` found all 205 types and 380 members Armory uses in
+  1.7. There is no 1.7 reference package on NuGet yet.
+- **Executable and logs:** `RimWorld.exe` (process `RimWorld`); `Player.log` moved to
+  `...\RimWorld by Ludeon Studios\Logs\`, and every entry, `Log.Message` included,
+  is written with a stack trace.
+- **`About.xml`:** a mod without `1.7` in `supportedVersions` loads, but the mod list
+  and the save loader mark it "incompatible version".
+- **`ModUpdating.txt`** in the game folder has no 1.7 section.
+- **Other mods:** Simple Sidearms and Pick Up And Haul list only 1.6 but work, and
+  Armory's reflection adapters bind to them. Auto Arm lists 1.7. Harmony still
+  loads as a mod.
+- **Saves:** 1.6 saves load with a version warning.
+- **Test tooling:** `-quicktest`, `-savedatafolder`, `Prefs.xml` window size and UI
+  scale, `DontDestroyOnLoad` and `ScreenCapture.CaptureScreenshot` all work.
+
 ## Vanilla 1.6 API notes
 
 ### Adding a tab
@@ -566,7 +594,6 @@ loading a real 12-colonist save with the user's 73-mod list in an isolated
 
 ## Caveats
 
-- All findings are from installed 1.6 builds; mods may change/update.
+- All findings are from installed 1.6 builds; mods may change/update. For 1.7 see
+  "RimWorld 1.7" above.
 - Decompiled code is for research only. Armory's implementation is original.
-- 1.7 (Waylith, .NET 10, Harmony 3) is a different target; re-verify before
-  supporting it.

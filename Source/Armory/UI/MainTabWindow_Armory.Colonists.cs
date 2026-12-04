@@ -539,6 +539,11 @@ namespace Armory
                 }
             }
 
+            if (next != null && next.Wait != null)
+            {
+                color = ArmoryStyle.Warn;
+                return "Waiting: " + next.Wait.Text.ToLowerInvariant();
+            }
             if (next != null)
             {
                 return StepStatus(pawn, next, out color);

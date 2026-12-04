@@ -44,6 +44,12 @@ namespace Armory
                 {
                     continue;
                 }
+                // A step that acts on the spot waits until the colonist can be interrupted;
+                // queued pickups behind it may still go ahead.
+                if (step.NeedsColonistNow && InterruptBlock(pawn) != null)
+                {
+                    continue;
+                }
                 // Executed or refused by a live check: either way the next snapshot replans.
                 Execute(analysis, step, settings, now);
                 return;
@@ -192,21 +198,41 @@ namespace Armory
         }
 
         /// <summary>
-        /// True when an ordered job may replace the current one now: not asleep, not in bed,
-        /// not a player-forced job and not a job the game marks as not casually interruptible.
+        /// Why Armory may not interrupt the colonist right now, or null when it may: asleep,
+        /// in bed, on a player-ordered job, or on a job the game marks as not casually
+        /// interruptible.
         /// </summary>
-        private static bool CanInterruptNow(Pawn pawn)
+        public static Reason InterruptBlock(Pawn pawn)
         {
-            Job current = pawn.CurJob;
+            Job current = pawn == null || pawn.jobs == null ? null : pawn.CurJob;
             if (current == null)
             {
-                return true;
+                return null;
             }
             if (pawn.jobs.curDriver != null && pawn.jobs.curDriver.asleep)
             {
-                return false;
+                return new Reason(ReasonCode.PawnBusy, "Asleep");
             }
-            return !current.playerForced && current.def.casualInterruptible && !pawn.InBed();
+            if (pawn.InBed() || current.def == JobDefOf.LayDown)
+            {
+                return new Reason(ReasonCode.PawnBusy, "Resting");
+            }
+            if (current.playerForced)
+            {
+                return new Reason(ReasonCode.PawnBusy, "On an ordered job");
+            }
+            if (current.def != null && !current.def.casualInterruptible)
+            {
+                return new Reason(ReasonCode.PawnBusy, string.IsNullOrEmpty(current.def.label)
+                    ? "Busy with a job that cannot be interrupted"
+                    : "Busy: " + current.def.label);
+            }
+            return null;
+        }
+
+        private static bool CanInterruptNow(Pawn pawn)
+        {
+            return InterruptBlock(pawn) == null;
         }
 
         private static bool QueuePickup(Pawn pawn, ThingWithComps weapon, JobDef jobDef, int now)

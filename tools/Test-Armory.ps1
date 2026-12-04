@@ -59,7 +59,7 @@ param(
 
     [string]$SourceRoot = "$env:USERPROFILE\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios",
     [string]$Root = "$env:TEMP\armory-test",
-    [string]$Exe = "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorldWin64.exe"
+    [string]$Exe = "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorld.exe"
 )
 
 $ErrorActionPreference = "Stop"
@@ -100,7 +100,7 @@ if (-not (Test-Path $sourceSave))
     throw "Save not found: $sourceSave`nAvailable saves:`n$($available -join "`n")"
 }
 
-if (Get-Process RimWorldWin64 -ErrorAction SilentlyContinue)
+if (Get-Process RimWorld, RimWorldWin64 -ErrorAction SilentlyContinue)
 {
     throw "RimWorld is already running. Close it first (the DLL is locked and only one instance can run)."
 }
@@ -229,7 +229,7 @@ while ((Get-Date) -lt $deadline)
 if (-not $done)
 {
     Write-Warning "No 'ARMORY TEST DONE' line (exited=$($proc.HasExited)). The player log may explain why:"
-    Write-Warning "  $env:USERPROFILE\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Player.log"
+    Write-Warning "  $env:USERPROFILE\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Logs\Player.log"
 }
 if (Test-Path $report)
 {

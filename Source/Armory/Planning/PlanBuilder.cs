@@ -83,6 +83,22 @@ namespace Armory
             {
                 PlanSidearms(plan, analysis, settings, now, reserved);
             }
+
+            Reason interrupt = null;
+            bool checkedInterrupt = false;
+            for (int i = 0; i < plan.Steps.Count; i++)
+            {
+                if (!plan.Steps[i].NeedsColonistNow)
+                {
+                    continue;
+                }
+                if (!checkedInterrupt)
+                {
+                    interrupt = ArmoryPlanner.InterruptBlock(analysis.Pawn);
+                    checkedInterrupt = true;
+                }
+                plan.Steps[i].Wait = interrupt;
+            }
             return plan;
         }
 

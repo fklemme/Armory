@@ -427,9 +427,17 @@ namespace Armory
             }
         }
 
+        /// <summary>
+        /// The snapshot always goes to the persistent Armory log; Player.log only gets it
+        /// with "Also write the verbose snapshot to Player.log" on. RimWorld 1.7 adds a
+        /// stack trace to every Player.log line, so this matters there.
+        /// </summary>
         private static void SnapshotLog(string message)
         {
-            Log.Message(message);
+            if (ArmoryMod.Settings != null && ArmoryMod.Settings.debugLogging)
+            {
+                Log.Message(message);
+            }
             ArmoryDiagnostics.Write("Snapshot", message);
         }
     }

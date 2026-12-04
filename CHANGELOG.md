@@ -5,6 +5,25 @@ Newest first. One entry per version. The long per-version notes written up to 0.
 `git show ea492a5:docs/HANDOFF.md`. The tag `v0.6.7-stable` marks the last build
 before the Upgrades (then "Demand") rework.
 
+## 0.17.0 - RimWorld 1.7
+
+- Supports RimWorld 1.6 and 1.7 with the same DLL. 1.7 replaces Unity with Ludeon's
+  own engine on .NET 10 but still runs `net472` mods, and every game and Unity member
+  Armory uses exists in 1.7. `About.xml` lists `1.7`, so the mod list no longer marks
+  Armory "incompatible version".
+- The map-load snapshot goes to `Player.log` only with "Also write the verbose
+  snapshot to Player.log" on, as the setting says. It is still written to the Armory
+  log. Before, it always went to `Player.log`, which on 1.7 adds a stack trace to
+  each of its several hundred lines.
+- Steps that act on the spot (putting the hand weapon back, a drop-first sidearm
+  upgrade) wait while the colonist is asleep, resting, on an ordered job or on a job
+  that must not be interrupted, and the plan now says so: `Waiting (asleep). Next:
+  ...` in the banner and `Waiting: asleep` in the list. Before, the plan showed only
+  `Next: ...` and nothing happened. Queued pickups behind a waiting step go ahead.
+- Tools: the test scripts start `RimWorld.exe` and read the 1.7 log location. The new
+  `tools/ApiCheck` checks Armory.dll against an installed game.
+- Banner footer: "RimWorld 1.6 / 1.7".
+
 ## 0.16.1 - full candidate tables
 
 - Colonists tab: the candidate table of the selected slot lists every candidate. The

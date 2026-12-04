@@ -10,7 +10,23 @@ Two levels of testing:
    Simple Sidearms state, and the actual Upgrades tab.
 
 Neither level touches the user's save or config, and neither uses keystrokes or
-window focus.
+window focus. Both share the game's `Player.log`, so a test run pushes the log of your
+last real session to `Player-prev.log`. On RimWorld 1.7 the log is in
+`%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Logs\`
+(1.6 wrote it directly to that folder), and every line carries a short stack trace.
+
+## API check after a game update
+
+```powershell
+dotnet build Source/Armory/Armory.csproj -c Release
+dotnet run --project tools/ApiCheck -c Release
+```
+
+`tools/ApiCheck` reads `Assemblies/Armory.dll` and checks that every game and Unity
+type and member it uses (by name and parameter count) still exists in the installed
+game's `Assembly-CSharp.dll` and `UnityStubs.dll`. Armory builds against the 1.6
+reference package, so this is how a new game version is checked before release. It
+needs RimWorld 1.7 or later (1.6 has no `UnityStubs.dll`).
 
 ---
 
@@ -124,7 +140,7 @@ Checks (`ArmoryInvariants`), state checks only after a run with ticks:
 | `UNREMEMBERED` | WARN | A held weapon is missing from SS memory |
 | `HAND` | WARN | Equipped weapon differs from the logical hand (no sidearm drawn) |
 | `BUSY` | WARN | A pawn made more than one decision per in-game hour |
-| `STUCK` | WARN | The plan has a step and no hold, but nothing happened for 6000 ticks |
+| `STUCK` | WARN | The plan has a step, no hold and no wait, but nothing happened for 6000 ticks |
 | `MANUAL_PAUSE` | WARN | A manual change was detected (a scripted run has no player input) |
 | `PENDING_PICKUPS` | WARN | More than one sidearm pickup job current or queued for one colonist |
 
@@ -140,12 +156,12 @@ plus state checks to `Player.log` and the persistent `ArmoryLogs` session file.
 
 The isolated folder is rebuilt on every run, so edit it between runs:
 run once with `-KeepOpen`, close the game, edit
-`%TEMP%rmory-test\Config\ModsConfig.xml` (remove
+`%TEMP%\armory-test\Config\ModsConfig.xml` (remove
 `<li>petetimessix.simplesidearms</li>`, or move `<li>kruecke.armory</li>` before
 it), and launch manually:
 
 ```powershell
-& "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorldWin64.exe" -quicktest -savedatafolder="$env:TEMPrmory-test"
+& "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorld.exe" -quicktest -savedatafolder="$env:TEMP\armory-test"
 ```
 
 The marker is still in place, so the driver runs again with the same settings.

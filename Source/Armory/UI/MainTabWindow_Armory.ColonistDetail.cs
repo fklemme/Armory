@@ -201,7 +201,11 @@ namespace Armory
             if (plan.Next != null)
             {
                 string detail = string.IsNullOrEmpty(plan.Next.Detail) ? string.Empty : " (" + plan.Next.Detail + ")";
-                return "Next: " + StepVerb(plan.Next) + detail + ".";
+                // The wait goes first: the step detail can be long enough to be cut off.
+                string wait = plan.Next.Wait == null
+                    ? string.Empty
+                    : "Waiting (" + plan.Next.Wait.Text.ToLowerInvariant() + "). ";
+                return wait + "Next: " + StepVerb(plan.Next) + detail + ".";
             }
             if (status == "Fully equipped")
             {

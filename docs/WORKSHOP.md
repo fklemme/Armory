@@ -104,7 +104,7 @@ When the private test passes, set the item to **Public**.
 - **Title:** from `<name>` in `About.xml` (`Armory`).
 - **Preview:** `About/Preview.png` (640x360). It is re-uploaded on every update,
   so change this file rather than the image on the Steam page.
-- **Tags:** set automatically to `Mod` and `1.6`. The in-game uploader has no
+- **Tags:** set automatically to `Mod` and the versions in `supportedVersions` (`1.6`, `1.7`). The in-game uploader has no
   custom tag field.
 - **Description:** set from `About.xml` only when the item is created. Later
   updates do **not** overwrite the Workshop page description, so it is safe to
@@ -169,7 +169,7 @@ It works on its own, and gets much better with [url=https://steamcommunity.com/s
 
 [h2]Compatibility[/h2]
 [list]
-[*]RimWorld 1.6. No dependencies, no Harmony. Can be added to an existing save.
+[*]RimWorld 1.6 and 1.7. No dependencies, no Harmony. Can be added to an existing save.
 [*][b]Simple Sidearms[/b] (recommended) and [b]Pick Up And Haul[/b] are supported and optional.
 [*][b]Auto Arm[/b] and [b]Equipment Manager[/b] manage weapons too. When either is loaded, Armory's automation pauses (the tabs still work), unless you override it in the settings.
 [/list]

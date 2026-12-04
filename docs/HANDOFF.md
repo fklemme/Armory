@@ -8,8 +8,8 @@ history to [`CHANGELOG.md`](../CHANGELOG.md), code structure and fragile rules t
 
 | | |
 |---|---|
-| Version | **0.16.1** (`About/About.xml`) |
-| Game | RimWorld 1.6.4871, `net472`, `Krafs.Rimworld.Ref` |
+| Version | **0.17.0** (`About/About.xml`) |
+| Game | RimWorld 1.6 and 1.7: one `net472` DLL built against `Krafs.Rimworld.Ref` 1.6.4871 (see `docs/RESEARCH.md`, "RimWorld 1.7") |
 | Build | Clean: 0 warnings, 0 errors |
 | Tests | `tools/Test-Armory.ps1 -Scenario all` passes: 0 fails, 0 warnings |
 | Git | `main` on [github.com/fklemme/Armory](https://github.com/fklemme/Armory); per-version tags up to `v0.9.2` |
@@ -49,7 +49,8 @@ These are open and not scheduled. Ask the user before starting any of them.
 - **Raid arming:** arm everyone from ready stock when a raid starts. Never unforbid
   for it.
 - **Localization:** all strings are English literals.
-- **RimWorld 1.7:** `LoadFolders.xml`, net10.0, Harmony 3; re-verify the SS APIs.
+- **1.7 reference package:** switch `Krafs.Rimworld.Ref` once a 1.7 build exists, and
+  decide then whether to keep 1.6 support.
 
 ## Build, run, test
 
@@ -58,6 +59,7 @@ dotnet build Source/Armory/Armory.csproj -c Release   # output: Assemblies/Armor
 .\tools\Test-Armory.ps1 -Scenario all                  # isolated copy of the newest save
 .\tools\Test-Armory.ps1 -Capture "Colonists:Triss","Weapons" -Width 1920 -Height 1080 -UiScale 1
 .\tools\Quicktest-Armory.ps1 -IncludeSimpleSidearms    # generated colony, no save
+dotnet run --project tools/ApiCheck -c Release          # API check against the installed game
 ```
 
 - Close RimWorld before building, because the loaded DLL is locked. The test scripts
@@ -66,8 +68,8 @@ dotnet build Source/Armory/Armory.csproj -c Release   # output: Assemblies/Armor
   stages a clean release copy and restores the junction (see `docs/WORKSHOP.md`).
 - Logs:
   - `Player.log` in `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by
-    Ludeon Studios\`;
-  - Armory's own logs in `ArmoryLogs\` next to it.
+    Ludeon Studios\Logs\` on 1.7 (directly in that folder on 1.6);
+  - Armory's own logs in `ArmoryLogs\` in the save data folder.
 
 Details: [`TESTING.md`](TESTING.md).
 

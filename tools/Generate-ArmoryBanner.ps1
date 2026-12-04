@@ -84,7 +84,7 @@ $g.DrawString("AUTO-EQUIP   $dot   SIMPLE SIDEARMS   $dot   EVERY CHOICE EXPLAIN
 # Footer: game version, not the author name.
 $footerFormat = New-Object System.Drawing.StringFormat
 $footerFormat.Alignment = [System.Drawing.StringAlignment]::Far
-$g.DrawString("RimWorld 1.6", $footerFont, $faint,
+$g.DrawString("RimWorld 1.6 / 1.7", $footerFont, $faint,
     [System.Drawing.RectangleF]::new(0, 322, 591, 22), $footerFormat)
 $footerFormat.Dispose()
 

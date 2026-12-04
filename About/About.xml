@@ -5,8 +5,9 @@
   <packageId>kruecke.armory</packageId>
   <supportedVersions>
     <li>1.6</li>
+    <li>1.7</li>
   </supportedVersions>
-  <modVersion>0.16.1</modVersion>
+  <modVersion>0.17.0</modVersion>
   <url>https://github.com/fklemme/Armory</url>
   <description>Armory keeps every colonist armed with the best weapon the colony has, for that colonist, and tells you why.
 

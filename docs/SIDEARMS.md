@@ -36,7 +36,8 @@ The plan always works with the logical hand. A drawn sidearm does not confuse it
 - **While drafted**, nothing is changed. The UI shows the sidearm in hand.
 - **Outside combat**, Armory aligns SS's default ranged / preferred melee weapon to
   the logical hand. It then puts the hand back through SS's own inventory-equip
-  helper (`PlanAction.RestoreHand`).
+  helper (`PlanAction.RestoreHand`), once the colonist can be interrupted (not
+  asleep or resting).
 - **A sidearm switch is never a manual change**, because the weapon came from the
   colonist's own inventory.
 
@@ -130,7 +131,9 @@ Each pass, when no SS job is running and the colonist is not on hold:
      dropped later, so the slot is never empty.
    - **No free slot:** drop the old weapon first, immediately before the pickup. This
      happens only for an SS **slot-count** blocker, and only when the colonist can
-     start the pickup now.
+     start the pickup now. While the colonist is asleep, resting, on an ordered job or
+     on a job that must not be interrupted, the step waits and the plan says why
+     (`Waiting (asleep)`). Pickups that are only queued go ahead meanwhile.
 
    If SS still refuses after the drop, or the job cannot start, the old weapon is
    queued again. The failure is remembered for 60,000 ticks.

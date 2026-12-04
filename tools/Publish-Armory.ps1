@@ -52,7 +52,7 @@ if (-not (Test-Path $GameDir))
 {
     throw "RimWorld folder not found: $GameDir"
 }
-if (Get-Process RimWorldWin64 -ErrorAction SilentlyContinue)
+if (Get-Process RimWorld, RimWorldWin64 -ErrorAction SilentlyContinue)
 {
     throw "RimWorld is running. Close it before preparing or restoring the release copy."
 }

@@ -37,6 +37,19 @@ namespace Armory
         public DecisionKind Kind;
         /// <summary>Why, for the log and the UI ("42% better than carried Steel gladius").</summary>
         public string Detail;
+        /// <summary>
+        /// Set when the step must happen on the spot (putting the hand weapon back, or a
+        /// drop-first upgrade) and the colonist cannot be interrupted now: asleep, in bed
+        /// or on a job that must not be interrupted. Steps that only queue a pickup never
+        /// wait. The planner checks this again with live state before acting.
+        /// </summary>
+        public Reason Wait;
+
+        /// <summary>True for steps that act on the spot instead of queueing a job.</summary>
+        public bool NeedsColonistNow
+        {
+            get { return Action == PlanAction.RestoreHand || Action == PlanAction.UpgradeSidearm && DropFirst; }
+        }
 
         public bool IsHandStep
         {
@@ -47,7 +60,8 @@ namespace Armory
         {
             string weapon = Target != null ? Target.LabelCap.StripTags()
                 : Drop != null ? Drop.LabelCap.StripTags() : "?";
-            return Action + " " + weapon + (string.IsNullOrEmpty(Detail) ? "" : " (" + Detail + ")");
+            return Action + " " + weapon + (string.IsNullOrEmpty(Detail) ? "" : " (" + Detail + ")") +
+                   (Wait == null ? "" : " [waits: " + Wait.Text + "]");
         }
     }
 

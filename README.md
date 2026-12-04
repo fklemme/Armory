@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.16.1** · RimWorld **1.6** · packageId **`kruecke.armory`**
+**Version 0.17.0** · RimWorld **1.6 and 1.7** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -23,7 +23,7 @@ Four tabs: **Colonists**, **Weapons**, **Upgrades**, **Log**.
 | packageId | `kruecke.armory` |
 | Steam Workshop | [Armory on Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224) |
 | Source / issues | [github.com/fklemme/Armory](https://github.com/fklemme/Armory) |
-| Game version | 1.6.4871 |
+| Game version | 1.6 and 1.7 (one DLL, built against 1.6.4871 references) |
 | Dependencies | None. Simple Sidearms and Pick Up And Haul are optional and read by reflection |
 | Build target | `net472` |
 | Workspace | `C:\Users\mail\Projects\Rimworld Mods\Armory` |
@@ -287,7 +287,9 @@ Output: `Armory\Assemblies\Armory.dll`.
 
 NuGet references:
 
-- `Krafs.Rimworld.Ref` `1.6.4871` — reference-only game assemblies;
+- `Krafs.Rimworld.Ref` `1.6.4871` — reference-only game assemblies. The same DLL
+  runs on 1.7; `dotnet run --project tools/ApiCheck -c Release` checks it against
+  the installed game (see `docs/TESTING.md`);
 - `Microsoft.NETFramework.ReferenceAssemblies` `1.0.3` — lets `dotnet build`
   target `net472` without Visual Studio.
 
@@ -470,7 +472,7 @@ All settings are under **Options → Mod settings → Armory**. The page scrolls
 | Show blocked candidates by default | on | — | Include candidates that cannot be equipped now |
 | Snapshot refresh interval | 120 ticks | 30-600 | How often the combat lists recalculate; rebuilds are capped to one per the same number of real seconds, so game speed cannot multiply the cost. The Upgrades list is only calculated while that tab is open |
 | Write a persistent diagnostic log | on | — | Rolling per-session log in `ArmoryLogs`; newest five kept |
-| Also write the verbose snapshot to `Player.log` | off | — | One-time map-load snapshot in `Player.log` |
+| Also write the verbose snapshot to `Player.log` | off | — | Map-load snapshot also in `Player.log`; it always goes to the Armory log |
 
 There are no settings migrations: before 1.0, a renamed or removed setting simply
 falls back to its default. Per-colonist ranged-role and hand-type overrides are saved
@@ -536,7 +538,7 @@ Armory/
   - **Armory → Unforbid loose weapons**
   - **Armory → Run planner now**
 - RimWorld log:
-  `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Player.log`
+  `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Logs\Player.log` (1.7; directly in that folder on 1.6)
 - Armory logs:
   `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\ArmoryLogs\`
 
@@ -616,8 +618,6 @@ The real save, config and mod list are never modified. Full procedure:
   keep the same decisions plus snapshots across sessions. Pawn automation
   pauses/blocks are shown in the Colonists tab and pawn detail.
 - **English strings are hardcoded**; localization not started.
-- **RimWorld 1.7** (Waylith/.NET 10) not targeted; the structure is ready for a
-  `LoadFolders.xml` split later.
 
 ---
 
@@ -630,8 +630,7 @@ correctness, GUI, docs and code) is done. Open ideas, none scheduled:
 - weapons in transport pods and other containers as candidates;
 - optional auto-haul of dropped weapons;
 - arm everyone from ready stock when a raid starts;
-- localization;
-- RimWorld 1.7.
+- localization.
 
 ---
 

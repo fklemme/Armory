@@ -25,7 +25,7 @@
 
 param(
     [string]$Root = (Join-Path $env:TEMP "armory-quicktest"),
-    [string]$Exe = "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorldWin64.exe",
+    [string]$Exe = "C:\Program Files (x86)\Steam\steamapps\common\RimWorld\RimWorld.exe",
     [int]$TimeoutSeconds = 150,
     [switch]$KeepOpen,
     [switch]$Force,
@@ -38,14 +38,14 @@ if (-not (Test-Path $Exe)) {
     throw "RimWorld executable not found: $Exe"
 }
 
-$existing = Get-Process RimWorldWin64 -ErrorAction SilentlyContinue
+$existing = Get-Process RimWorld, RimWorldWin64 -ErrorAction SilentlyContinue
 if ($existing -and -not $Force) {
     throw "RimWorld is already running. Close it first, or pass -Force to stop the existing process."
 }
 if ($existing -and $Force) {
     $existing | ForEach-Object { $_.CloseMainWindow() | Out-Null }
     Start-Sleep -Seconds 3
-    Get-Process RimWorldWin64 -ErrorAction SilentlyContinue | Stop-Process -Force
+    Get-Process RimWorld, RimWorldWin64 -ErrorAction SilentlyContinue | Stop-Process -Force
     Start-Sleep -Seconds 1
 }
 
@@ -69,7 +69,7 @@ if (-not (Test-Path $modsConfig)) {
     $configText = @"
 <?xml version="1.0" encoding="utf-8"?>
 <ModsConfigData>
-  <version>1.6.4871 rev591</version>
+  <version>1.7.5028 rev893</version>
   <activeMods>
 $activeLines
   </activeMods>
@@ -89,7 +89,7 @@ elseif ($IncludeSimpleSidearms) {
     Write-Warning "ModsConfig already exists; make sure it enables Harmony and Simple Sidearms."
 }
 
-$log = Join-Path $env:USERPROFILE "AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Player.log"
+$log = Join-Path $env:USERPROFILE "AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Logs\Player.log"
 if (Test-Path $log) {
     Remove-Item $log -Force
 }

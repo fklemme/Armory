@@ -122,7 +122,9 @@ namespace Armory.Testing
             {
                 PawnAnalysis analysis = snapshot.Pawns[i];
                 PawnPlan plan = analysis.Plan;
-                if (analysis.Pawn == null || plan == null || plan.Hold != null || plan.Next == null)
+                // A step that waits for the colonist to wake up or finish a job explains itself.
+                if (analysis.Pawn == null || plan == null || plan.Hold != null || plan.Next == null ||
+                    plan.Next.Wait != null)
                 {
                     continue;
                 }

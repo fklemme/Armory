@@ -1,8 +1,8 @@
 # Steam Workshop release copy and checklist
 
-Status: the Workshop item was created with 0.9.2; 0.16.1 was uploaded on
-30 November 2026. The page description and gallery still need the new copy and
-screenshots below. What changed per version is in
+Status: the Workshop item was created with 0.9.2; 0.17.1 (RimWorld 1.6 and 1.7)
+was uploaded on 4 December 2026. The page description and gallery were last
+replaced after 0.16.1. What changed per version is in
 [`CHANGELOG.md`](../CHANGELOG.md). Test locally before uploading an update. Do not
 bump to 1.0 yet.
 

@@ -13,7 +13,7 @@ history to [`CHANGELOG.md`](../CHANGELOG.md), code structure and fragile rules t
 | Build | Clean: 0 warnings, 0 errors |
 | Tests | Scenario suite `tools/Test-ArmorySuite.ps1` (`tests/scenarios`, three mod profiles); live save `tools/Test-Armory.ps1 -Scenario all` |
 | Git | `main` on [github.com/fklemme/Armory](https://github.com/fklemme/Armory); per-version tags up to `v0.9.2` |
-| Workshop | [item 3842538224](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224), created with 0.9.2; 0.16.1 uploaded on 30 Nov 2026 |
+| Workshop | [item 3842538224](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224), created with 0.9.2; 0.17.1 uploaded on 4 Dec 2026 |
 
 ## Where we are
 
@@ -41,8 +41,6 @@ These are open and not scheduled. Ask the user before starting any of them.
 
 - **Upgrades tab legend:** the gold star and the difference between Score and Gain
   are only explained in tooltips.
-- **Workshop page:** paste the new description from `docs/WORKSHOP.md` and replace
-  the gallery with `docs/screenshots/` (retaken with 0.16.1).
 - **Container scanning:** weapons in transport pods and other containers as
   candidates.
 - **Dropped weapons:** an optional auto-haul, or a "haul dropped weapons" button.

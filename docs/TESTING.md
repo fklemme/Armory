@@ -1,16 +1,20 @@
 # Testing Armory
 
-Two levels of testing:
+Three levels of testing:
 
-1. **Quick harness** — Core (+ optionally Simple Sidearms), a generated 3-colonist
-   map. Fast, deterministic, no user data. Good for scoring/catalog/scanning
-   regressions.
-2. **Live save** — a copy of a real colony with the full mod list, loaded in an
+1. **Scenario suite** — the regression suite. Every scenario builds a small colony
+   from scratch (named colonists with set skills and traits, weapons in given states)
+   on a quicktest map, runs it and checks the plan and the outcome. It runs in three
+   mod profiles: no Simple Sidearms, with Simple Sidearms, and with Simple Sidearms
+   plus Pick Up And Haul. Run it before every release.
+2. **Quick harness** — Core (+ optionally Simple Sidearms), a generated 3-colonist
+   map. Good for a quick look at the catalog, Upgrades rows and exceptions.
+3. **Live save** — a copy of a real colony with the full mod list, loaded in an
    isolated save-data folder. Slower, but it exercises real weapons, modded defs,
-   Simple Sidearms state, and the actual Upgrades tab.
+   long-lived Simple Sidearms state, and the actual Upgrades tab.
 
-Neither level touches the user's save or config, and neither uses keystrokes or
-window focus. Both share the game's `Player.log`, so a test run pushes the log of your
+No level touches the user's save or config, and none uses keystrokes or
+window focus. All share the game's `Player.log`, so a test run pushes the log of your
 last real session to `Player-prev.log`. On RimWorld 1.7 the log is in
 `%USERPROFILE%\AppData\LocalLow\Ludeon Studios\RimWorld by Ludeon Studios\Logs\`
 (1.6 wrote it directly to that folder), and every line carries a short stack trace.
@@ -29,6 +33,110 @@ reference package, so this is how a new game version is checked before release. 
 needs RimWorld 1.7 or later (1.6 has no `UnityStubs.dll`).
 
 ---
+
+## Scenario suite
+
+```powershell
+.\tools\Test-ArmorySuite.ps1 -Build                      # all scenarios, all profiles
+.\tools\Test-ArmorySuite.ps1 -Profile ss -Filter sidearms/  # one file, one profile
+.\tools\Test-ArmorySuite.ps1 -Profile vanilla -Filter drafted,manual
+```
+
+Scenarios live in `tests/scenarios/*.txt`, one file per topic. For each profile the
+script builds `%TEMP%\armory-suite-<profile>` (a copy of your Config with only that
+profile's mods plus your active DLCs, default Armory settings, and the marker
+`armory-test.txt` with `suite=...`), starts RimWorld with `-quicktest` and prints one
+line per scenario as it finishes. RimWorld quits on its own at the end. The report
+is `armory-test-report.txt` in that folder, next to a copy of `Player.log`. The
+script exits with 1 when any profile failed.
+
+| Profile | Mods (plus Core, your DLCs and Armory) |
+|---|---|
+| `vanilla` | none |
+| `ss` | Harmony, Simple Sidearms |
+| `ss-puah` | Harmony, Simple Sidearms, Pick Up And Haul |
+
+A scenario takes a few seconds per 2,500 ticks at Ultrafast; one profile of the
+current suite takes a few minutes.
+
+### What a scenario run does
+
+Once per game: incidents are switched off, every non-colony pawn is removed and an
+anchor cell next to the starting colonists is chosen. Per scenario:
+
+1. Armory settings are reset to the defaults, then the scenario's `set` lines apply.
+   Planner state and the decision log are cleared.
+2. All loose weapons and the previous colonists are removed. The scenario's colonists
+   are generated (seeded by the scenario name, so they are the same on every run):
+   age 30, baseliner, no traits, no injuries, no apparel, all skills 4 without
+   passion, food and recreation full. Then the scenario's skills, passions, traits,
+   apparel and role or hand-type overrides apply.
+3. Weapons are created and placed: on the floor in a row near the colonists, in a
+   hand, carried as a sidearm (remembered by Simple Sidearms unless `unremembered`),
+   as Pick Up And Haul cargo, far away, or enclosed by walls.
+4. The script runs. `expect` lines are checked on a freshly built snapshot; a failed
+   expectation is reported and the script continues.
+5. The invariant checks of the live-save driver run (FAIL findings fail the
+   scenario), and any Armory error in the log fails it. On a failure the report
+   lists the colonist state and every decision of the scenario.
+
+### Scenario format
+
+```text
+requires ss                         # file level: applies to every scenario below
+
+scenario sidearm-upgrade
+  about A carried club is replaced by a loose steel gladius.
+  requires royalty                  # ss, no-ss, puah, royalty, ideology, biotech
+  set upgradeThreshold=0.2          # any public ArmorySettings field
+  pawn Ann shooting=12 melee=6+     # + minor, ++ major passion
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon club MeleeWeapon_Club stuff=WoodLog carry=Ann
+  weapon gladius MeleeWeapon_Gladius stuff=Steel quality=Good
+  expect Ann step UpgradeSidearm gladius   # before any run: the initial plan
+  run 5000
+  expect Ann carries gladius
+  expect club floor
+```
+
+**Pawn options:** `<skill>=N[+|++]`, `trait=Def[:degree]`, `age=N`,
+`wear=ApparelDef`, `role=Cqb|Assault|Line|Marksman`, `type=Ranged|Melee`, and the
+flags `drafted`, `asleep`, `downed`.
+
+**Weapon options:** `stuff=`, `quality=`, `hp=N` (percent), `forbidden`,
+`biocoded=Pawn`, and one placement: `hand=Pawn`, `carry=Pawn` (with
+`unremembered`), `cargo=Pawn`, `far`, `walled` or the default floor row.
+
+**Steps:**
+
+- `run N` — unpause for N ticks.
+- `do VERB ...` — `draft`, `undraft`, `sleep`, `wake`, `down`, `heal` (PAWN);
+  `equip PAWN WEAPON` (a player-ordered equip, which triggers the manual pause);
+  `forbid`, `unforbid`, `destroy` (WEAPON); `set name=value`; `dump` (writes the
+  state and decisions to the report); and the live-save verbs `draw-sidearm`,
+  `drop-sidearm`, `destroy-sidearm` (PAWN [melee|ranged]).
+- `expect PAWN ...` — `hand W|none`, `carries W`, `holds W`, `lacks W`,
+  `weapons [op]N`, `hold CODE|none`, `next ACTION|none [W]`, `step ACTION [W]`,
+  `waits`, `waits-not`, `slot SLOT W|empty`, `blocked SLOT CODE|none`,
+  `reason W CODE|none`, `role ROLE|melee`, `decisions [op]N [KIND]`, `quiet` (no
+  decision during the last run).
+- `expect WEAPON floor|gone|forbidden|allowed`.
+
+`W` is a weapon id from the scenario (that exact weapon) or a ThingDef name (any
+weapon of that def). `CODE` is a `ReasonCode`, `ACTION` a `PlanAction`, `KIND` a
+`DecisionKind`, `SLOT` is `Hand`, `Sidearm1` or `Sidearm2`. `op` is `=`, `<=`,
+`>=`, `<` or `>`.
+
+### Writing scenarios
+
+- Add a scenario for every bug before fixing it, and for every new behaviour.
+- Check the plan before the first `run` (it is deterministic), then the outcome
+  after a run long enough for the colonist to walk there (2,500-5,000 ticks).
+- Let Armory see a colonist (`run 300`) before changing its weapons from the
+  script; otherwise the first observation already contains the change.
+- Prefer clear-cut cases (skill 12 against 2, assault rifle against revolver).
+  Expectations on close score differences break when the scoring is tuned.
+- The game itself re-equips a colonist's own weapon after it was downed and healed.
 
 ## Quick harness
 

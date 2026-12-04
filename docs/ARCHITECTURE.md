@@ -70,7 +70,7 @@ Two parts of the snapshot are not on this path:
 | `WeaponFilter.cs` | The one definition of "a real weapon" |
 | `UI/ArmoryStyle.cs` | Palette, one-pixel rules, section bars, cards, labels |
 | `UI/MainTabWindow_Armory*.cs` | Window shell plus one partial file per tab; Colonists also has `ColonistDetail` and `CandidateTables` |
-| `Testing/*` | Marker-armed test driver, scenario actions, state dump, invariants |
+| `Testing/*` | Marker-armed test driver, scenario suite (parser, colony builder, runner), save-test actions, state dump, invariants |
 | `DebugActions_Armory.cs` | Dev-mode actions |
 
 ## Rules that are easy to break
@@ -225,7 +225,7 @@ Two parts of the snapshot are not on this path:
 ### Testing hooks
 
 - `Source/Armory/Testing` ships in the DLL but does nothing without the
-  `armory-test.txt` marker, which only `tools/Test-Armory.ps1` writes, into an
-  isolated folder. Do not add test hooks anywhere else.
+  `armory-test.txt` marker, which only `tools/Test-Armory.ps1` and
+  `tools/Test-ArmorySuite.ps1` write, into an isolated folder. Do not add test hooks anywhere else.
 - Never force-close the user's running game. The test scripts refuse to start while
   RimWorld runs.

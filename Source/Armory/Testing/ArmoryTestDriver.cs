@@ -55,6 +55,12 @@ namespace Armory.Testing
     public sealed class ArmoryTestConfig
     {
         public string Save;
+        /// <summary>Scenario folder: run the regression suite instead of loading a save.</summary>
+        public string Suite;
+        /// <summary>Mod profile name, only for the report.</summary>
+        public string Profile;
+        /// <summary>Substrings of "file/scenario" names to run; empty runs all.</summary>
+        public readonly List<string> Filters = new List<string>();
         public int Ticks;
         public int DumpEvery;
         public TimeSpeed Speed = TimeSpeed.Ultrafast;
@@ -88,9 +94,9 @@ namespace Armory.Testing
                 string value = line.Substring(eq + 1).Trim();
                 config.Apply(key, value);
             }
-            if (string.IsNullOrEmpty(config.Save))
+            if (string.IsNullOrEmpty(config.Save) && string.IsNullOrEmpty(config.Suite))
             {
-                config.Problems.Add("missing save=<name>");
+                config.Problems.Add("missing save=<name> or suite=<folder>");
             }
             return config;
         }
@@ -101,6 +107,21 @@ namespace Armory.Testing
             {
                 case "save":
                     Save = Path.GetFileNameWithoutExtension(value);
+                    return;
+                case "suite":
+                    Suite = value;
+                    return;
+                case "profile":
+                    Profile = value;
+                    return;
+                case "filter":
+                    foreach (string part in value.Split(';'))
+                    {
+                        if (part.Trim().Length > 0)
+                        {
+                            Filters.Add(part.Trim());
+                        }
+                    }
                     return;
                 case "ticks":
                     Ticks = ParseInt(key, value);
@@ -168,6 +189,7 @@ namespace Armory.Testing
         {
             WaitQuicktest,
             WaitLoad,
+            Suite,
             Settle,
             Run,
             Capture,
@@ -191,6 +213,7 @@ namespace Armory.Testing
         private int fails;
         private int warns;
         private StreamWriter report;
+        private ArmoryScenarioRunner suite;
 
         public void Configure(ArmoryTestConfig value)
         {
@@ -199,7 +222,7 @@ namespace Armory.Testing
             report = new StreamWriter(path, false) { AutoFlush = true };
             Write("Armory test report, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss",
                 CultureInfo.InvariantCulture));
-            Write("config: save=" + config.Save + " ticks=" + config.Ticks + " speed=" +
+            Write("config: save=" + config.Save + " suite=" + config.Suite + " profile=" + config.Profile + " ticks=" + config.Ticks + " speed=" +
                   config.Speed + " dumpEvery=" + config.DumpEvery + " captures=" +
                   string.Join(";", config.Captures.ToArray()));
             for (int i = 0; i < config.Problems.Count; i++)
@@ -258,7 +281,7 @@ namespace Armory.Testing
             }
             if (stage == Stage.WaitQuicktest)
             {
-                if (string.IsNullOrEmpty(config.Save))
+                if (string.IsNullOrEmpty(config.Save) && string.IsNullOrEmpty(config.Suite))
                 {
                     fails++;
                     Finish();
@@ -267,6 +290,13 @@ namespace Armory.Testing
                 if (Current.Game == null || Find.CurrentMap == null ||
                     Find.CurrentMap.mapPawns.FreeColonists.Count == 0)
                 {
+                    return;
+                }
+                if (!string.IsNullOrEmpty(config.Suite))
+                {
+                    // The suite builds its colonies on the quicktest map itself.
+                    suite = new ArmoryScenarioRunner(config, Write, () => armoryErrors);
+                    Enter(Stage.Suite);
                     return;
                 }
                 // Load from the play scene once the quicktest map exists; loading from the
@@ -296,6 +326,16 @@ namespace Armory.Testing
                 }
                 Write("loaded " + config.Save + " at tick " + Find.TickManager.TicksGame);
                 Enter(Stage.Settle);
+                return;
+            }
+            if (stage == Stage.Suite)
+            {
+                if (suite.Step())
+                {
+                    fails += suite.Failed;
+                    warns += suite.Warns;
+                    Finish();
+                }
                 return;
             }
             if (stage == Stage.Settle)
@@ -556,8 +596,10 @@ namespace Armory.Testing
             fails += armoryErrors;
             Write("");
             Write(string.Format("errors in log: {0} total, {1} from Armory", errors, armoryErrors));
-            Write(string.Format("ARMORY TEST DONE result={0} fails={1} warns={2}",
-                fails > 0 ? "FAIL" : "PASS", fails, warns));
+            string counts = suite == null ? "" : string.Format(" passed={0} failed={1} skipped={2}",
+                suite.Passed, suite.Failed, suite.Skipped);
+            Write(string.Format("ARMORY TEST DONE result={0} fails={1} warns={2}{3}",
+                fails > 0 ? "FAIL" : "PASS", fails, warns, counts));
             lock (this)
             {
                 report.Close();

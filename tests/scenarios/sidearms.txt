@@ -1,0 +1,202 @@
+# Sidearm loadouts with Simple Sidearms: Sidearm 1 of the opposite type, Sidearm 2 for a
+# range gap, upgrades, and repairs after things go wrong.
+requires ss
+
+scenario shooter-adds-melee-sidearm
+  about A shooter with a rifle adds the loose knife as Sidearm 1.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  expect Ann step AddSidearm knife
+  run 3000
+  expect Ann hand rifle
+  expect Ann carries knife
+  expect Ann decisions 1 EquipSidearmOne
+
+scenario melee-adds-ranged-sidearm
+  about A melee colonist with a sword adds the loose autopistol as Sidearm 1.
+  pawn Bob melee=12 shooting=5
+  weapon sword MeleeWeapon_LongSword stuff=Steel hand=Bob
+  weapon pistol Gun_Autopistol
+  run 3000
+  expect Bob hand sword
+  expect Bob carries pistol
+
+scenario full-loadout-from-floor
+  about An unarmed shooter ends with a rifle in hand and a melee sidearm, one step at a time.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  run 6000
+  expect Ann hand rifle
+  expect Ann carries knife
+  run 3000
+  expect Ann quiet
+
+scenario sidearm-upgrade
+  about A carried wooden club is replaced by a loose steel gladius; the club ends on the floor.
+  pawn Ann shooting=12 melee=6
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon club MeleeWeapon_Club stuff=WoodLog carry=Ann
+  weapon gladius MeleeWeapon_Gladius stuff=Steel
+  expect Ann slot Sidearm1 club
+  expect Ann step UpgradeSidearm gladius
+  run 5000
+  expect Ann carries gladius
+  expect Ann lacks club
+  expect club floor
+  expect Ann weapons 2
+
+scenario no-duplicate-sidearm
+  about A shooter does not pick up a second knife next to the one it carries.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  weapon knife2 MeleeWeapon_Knife stuff=Steel
+  run 4000
+  expect Ann weapons 2
+  expect knife2 floor
+  expect Ann decisions 0 EquipSidearmOne
+
+scenario drawn-sidearm-restored
+  about Simple Sidearms left the knife in hand; Armory puts the rifle back.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  run 300
+  do draw-sidearm Ann melee
+  expect Ann hand knife
+  expect Ann next RestoreHand rifle
+  run 1500
+  expect Ann hand rifle
+  expect Ann carries knife
+
+scenario asleep-restore-waits
+  about A sleeping colonist with a drawn sidearm waits (with a reason) and is restored after waking.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  run 300
+  do draw-sidearm Ann melee
+  do sleep Ann
+  expect Ann next RestoreHand rifle
+  expect Ann waits
+  run 1500
+  expect Ann hand knife
+  do wake Ann
+  run 1500
+  expect Ann hand rifle
+
+scenario drafted-draw-restored
+  about A sidearm drawn while drafted stays in hand until the colonist is undrafted.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  run 300
+  do draft Ann
+  do draw-sidearm Ann melee
+  run 1500                     # Simple Sidearms may switch back on its own while drafted
+  expect Ann hold Drafted
+  do undraft Ann
+  run 2000
+  expect Ann hand rifle
+  expect Ann weapons 2
+
+scenario dropped-sidearm-recovered
+  about A sidearm dropped by accident is picked up again (by Simple Sidearms or Armory).
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  run 300
+  do drop-sidearm Ann melee
+  expect knife floor
+  run 6000
+  expect Ann carries knife
+  expect Ann weapons 2
+
+scenario destroyed-sidearm-replaced
+  about A sidearm that vanished leaves phantom SS memory; after the grace period it is forgotten and the spare knife is taken.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  weapon spare MeleeWeapon_Knife stuff=Steel forbidden
+  run 300
+  do destroy-sidearm Ann melee
+  do unforbid spare
+  run 8000
+  expect Ann carries spare
+  expect Ann weapons 2
+
+scenario unremembered-sidearm-remembered
+  about A carried sidearm that Simple Sidearms forgot is remembered again, not dropped.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann unremembered
+  run 3000
+  expect Ann carries knife
+  expect Ann decisions >=1 RememberSidearm
+
+scenario extra-weapons-dropped
+  about A colonist carrying four spare weapons keeps only the loadout (hand + 2 sidearms).
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  weapon mace MeleeWeapon_Mace stuff=Steel carry=Ann
+  weapon club MeleeWeapon_Club stuff=WoodLog carry=Ann
+  weapon rev Gun_Revolver carry=Ann
+  run 8000
+  expect Ann hand rifle
+  expect Ann weapons <=3
+  run 3000
+  expect Ann quiet
+
+scenario asleep-single-pickup
+  about Regression: a resting colonist with a pending sidearm pickup never queues more than one, and adds exactly one after waking.
+  pawn Ann shooting=12 melee=4 asleep
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  weapon knife2 MeleeWeapon_Knife stuff=Steel
+  run 3000
+  do wake Ann
+  run 3000
+  expect Ann weapons 2          # the pickup queued while asleep may be re-issued once after waking
+  expect Ann decisions <=2 EquipSidearmOne
+
+scenario sniper-gets-range-gap-sidearm
+  about A marksman with a sniper rifle and a knife adds a light short-range gun as Sidearm 2 (a pump shotgun is too heavy for SS).
+  pawn Ann shooting=14 melee=4 role=Marksman
+  weapon sniper Gun_SniperRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  weapon pistol Gun_MachinePistol
+  run 4000
+  expect Ann hand sniper
+  expect Ann carries pistol
+  expect Ann weapons 3
+
+scenario sidearms-off
+  about With sidearm management off nothing is added to the inventory.
+  set manageSidearms=false
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  run 3000
+  expect Ann weapons 1
+  expect knife floor
+
+scenario forbidden-sidearm-ignored
+  about A forbidden knife is not taken as a sidearm.
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel forbidden
+  expect Ann reason knife Forbidden
+  run 3000
+  expect Ann weapons 1
+
+scenario shooter-with-sword-switches
+  about A clear shooter holding a sword takes the rifle into the hand; the sword may stay as Sidearm 1.
+  pawn Ann shooting=12 melee=3
+  weapon sword MeleeWeapon_LongSword stuff=Steel hand=Ann
+  weapon rifle Gun_AssaultRifle
+  run 5000
+  expect Ann hand rifle
+  expect Ann weapons <=2

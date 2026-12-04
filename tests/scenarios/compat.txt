@@ -1,0 +1,59 @@
+# Behaviour that depends on the mod profile: no Simple Sidearms, Pick Up And Haul cargo,
+# DLC-only weapon states.
+
+scenario type-switch-without-ss
+  about Without Simple Sidearms a clear shooter holding a sword switches to the rifle; the sword is left on the floor.
+  requires no-ss
+  pawn Ann shooting=12 melee=3
+  weapon sword MeleeWeapon_LongSword stuff=Steel hand=Ann
+  weapon rifle Gun_AssaultRifle
+  expect Ann next EquipHand rifle
+  run 3000
+  expect Ann hand rifle
+  expect sword floor
+
+scenario no-sidearms-without-ss
+  about Without Simple Sidearms the sidearm slots explain why they are empty and nothing is carried.
+  requires no-ss
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  expect Ann blocked Sidearm1 none
+  run 3000
+  expect Ann weapons 1
+
+scenario shield-belt-means-melee
+  about A balanced colonist wearing a shield belt fights in melee. With Simple Sidearms its primary mode decides instead.
+  requires no-ss
+  pawn Ann shooting=8 melee=8 wear=Apparel_ShieldBelt
+  weapon rifle Gun_AssaultRifle
+  weapon sword MeleeWeapon_LongSword stuff=Steel
+  expect Ann role melee
+  run 3000
+  expect Ann hand sword
+
+scenario biocoded-for-other
+  about A charge rifle biocoded to another colonist is never taken by the shooter.
+  requires royalty
+  pawn Ann shooting=12 melee=2
+  pawn Bob melee=12 shooting=2 trait=Brawler
+  weapon sword MeleeWeapon_LongSword stuff=Steel hand=Bob
+  weapon charge Gun_ChargeRifle biocoded=Bob
+  weapon rev Gun_Revolver
+  expect Ann reason charge Biocoded
+  run 3000
+  expect Ann hand rev
+  expect charge floor
+
+scenario puah-cargo-untouched
+  about A colonist hauling a gun as Pick Up And Haul cargo neither counts it as a sidearm nor drops it.
+  requires puah
+  pawn Ann shooting=12 melee=4
+  weapon rifle Gun_AssaultRifle hand=Ann
+  weapon knife MeleeWeapon_Knife stuff=Steel carry=Ann
+  weapon cargo1 Gun_Revolver cargo=Ann
+  weapon cargo2 Gun_Autopistol cargo=Ann
+  expect Ann slot Sidearm2 empty
+  run 3000
+  expect Ann decisions 0 DropExtraSidearm
+  expect Ann hand rifle

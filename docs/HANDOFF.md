@@ -8,10 +8,10 @@ history to [`CHANGELOG.md`](../CHANGELOG.md), code structure and fragile rules t
 
 | | |
 |---|---|
-| Version | **0.17.0** (`About/About.xml`) |
+| Version | **0.17.1** (`About/About.xml`) |
 | Game | RimWorld 1.6 and 1.7: one `net472` DLL built against `Krafs.Rimworld.Ref` 1.6.4871 (see `docs/RESEARCH.md`, "RimWorld 1.7") |
 | Build | Clean: 0 warnings, 0 errors |
-| Tests | `tools/Test-Armory.ps1 -Scenario all` passes: 0 fails, 0 warnings |
+| Tests | Scenario suite `tools/Test-ArmorySuite.ps1` (`tests/scenarios`, three mod profiles); live save `tools/Test-Armory.ps1 -Scenario all` |
 | Git | `main` on [github.com/fklemme/Armory](https://github.com/fklemme/Armory); per-version tags up to `v0.9.2` |
 | Workshop | [item 3842538224](https://steamcommunity.com/sharedfiles/filedetails/?id=3842538224), created with 0.9.2; 0.16.1 uploaded on 30 Nov 2026 |
 
@@ -24,7 +24,7 @@ The features are considered complete:
 - Simple Sidearms hand alignment;
 - Upgrades proposals (craft, research, buy);
 - Pick Up And Haul safety;
-- a scripted save test driver.
+- a scripted save test driver and a scenario regression suite.
 
 A **quality round** was run in phases. Each phase ended with a minor version:
 
@@ -56,6 +56,7 @@ These are open and not scheduled. Ask the user before starting any of them.
 
 ```powershell
 dotnet build Source/Armory/Armory.csproj -c Release   # output: Assemblies/Armory.dll
+.\tools\Test-ArmorySuite.ps1 -Build                    # regression suite, all three mod profiles
 .\tools\Test-Armory.ps1 -Scenario all                  # isolated copy of the newest save
 .\tools\Test-Armory.ps1 -Capture "Colonists:Triss","Weapons" -Width 1920 -Height 1080 -UiScale 1
 .\tools\Quicktest-Armory.ps1 -IncludeSimpleSidearms    # generated colony, no save

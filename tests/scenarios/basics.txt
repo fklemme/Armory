@@ -1,0 +1,165 @@
+# Hand-weapon choice: who gets which loose weapon, and which weapons are left alone.
+# No requirement: runs in every profile (with and without Simple Sidearms).
+
+scenario shooter-takes-rifle
+  about An unarmed shooter walks to the only rifle and equips it.
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle
+  expect Ann next EquipHand rifle
+  run 2500
+  expect Ann hand rifle
+  expect Ann decisions 1 EquipHand
+
+scenario brawler-takes-sword
+  about A melee colonist with Brawler takes the sword, not the better-valued rifle.
+  pawn Bob melee=12 shooting=2 trait=Brawler
+  weapon rifle Gun_AssaultRifle
+  weapon sword MeleeWeapon_LongSword stuff=Steel
+  expect Bob role melee
+  run 2500
+  expect Bob hand sword
+  expect rifle floor
+
+scenario split-by-skill
+  about A shooter and a brawler each take the weapon that fits them.
+  pawn Ann shooting=12 melee=2
+  pawn Bob melee=12 shooting=2 trait=Brawler
+  weapon rifle Gun_AssaultRifle
+  weapon sword MeleeWeapon_LongSword stuff=Steel
+  run 3000
+  expect Ann hand rifle
+  expect Bob hand sword
+
+scenario one-rifle-two-shooters
+  about Two shooters, one rifle and one revolver: the better shooter gets the rifle, nobody fights over it.
+  pawn Ann shooting=14 melee=2
+  pawn Cid shooting=6 melee=2
+  weapon rifle Gun_AssaultRifle
+  weapon rev Gun_Revolver
+  run 4000
+  expect Ann hand rifle
+  expect Cid hand rev
+  expect Ann decisions 1
+  expect Cid decisions 1
+
+scenario upgrade-revolver-to-rifle
+  about A shooter with a revolver swaps it for a loose rifle; the revolver stays on the floor.
+  pawn Ann shooting=12 melee=2
+  weapon rev Gun_Revolver hand=Ann
+  weapon rifle Gun_AssaultRifle
+  expect Ann next EquipHand rifle
+  run 3000
+  expect Ann hand rifle
+  expect Ann lacks rev
+  expect rev floor
+  run 3000
+  expect Ann quiet
+
+scenario no-downgrade
+  about A colonist with a good rifle ignores a worse loose revolver.
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle quality=Good hand=Ann
+  weapon rev Gun_Revolver
+  expect Ann next none
+  run 4000
+  expect Ann hand rifle
+  expect Ann decisions 0 EquipHand
+  expect rev floor
+
+scenario quality-wins
+  about Of two identical rifles the masterwork one is chosen.
+  pawn Ann shooting=12 melee=2
+  weapon poor Gun_AssaultRifle quality=Poor
+  weapon master Gun_AssaultRifle quality=Masterwork
+  run 2500
+  expect Ann hand master
+  expect poor floor
+
+scenario threshold-blocks-small-gain
+  about With a 500% upgrade threshold a normal rifle is not swapped for a good one.
+  set upgradeThreshold=5
+  pawn Ann shooting=12 melee=2
+  weapon normal Gun_AssaultRifle hand=Ann
+  weapon good Gun_AssaultRifle quality=Good
+  expect Ann next none
+  run 3000
+  expect Ann hand normal
+
+scenario forbidden-is-ignored
+  about A forbidden rifle is never taken; the allowed revolver is.
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle forbidden
+  weapon rev Gun_Revolver
+  expect Ann reason rifle Forbidden
+  expect Ann next EquipHand rev
+  run 3000
+  expect Ann hand rev
+  expect rifle forbidden
+  expect rifle floor
+
+scenario unforbid-later
+  about A rifle that is unforbidden later replaces the revolver taken meanwhile.
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle forbidden
+  weapon rev Gun_Revolver
+  run 3000
+  expect Ann hand rev
+  do unforbid rifle
+  run 6000
+  expect Ann hand rifle
+
+scenario unreachable-is-ignored
+  about A rifle behind walls is unreachable; the colonist takes the revolver instead.
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle walled
+  weapon rev Gun_Revolver
+  expect Ann reason rifle Unreachable
+  run 3000
+  expect Ann hand rev
+  expect rifle floor
+
+scenario far-weapon-is-fetched
+  about A rifle far from the colonists is still fetched.
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle far
+  run 5000
+  expect Ann hand rifle
+
+scenario automation-off
+  about With automatic equipping off the plan is held and nothing is picked up.
+  set autoEquipEnabled=false
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle
+  expect Ann hold AutomationOff
+  run 3000
+  expect Ann hand none
+  expect Ann decisions 0
+
+scenario marksman-prefers-sniper
+  about A colonist set to Marksman takes the sniper rifle over the shotgun.
+  pawn Ann shooting=12 melee=2 role=Marksman
+  weapon sniper Gun_SniperRifle
+  weapon shotgun Gun_PumpShotgun
+  expect Ann role Marksman
+  run 3000
+  expect Ann hand sniper
+
+scenario cqb-prefers-shotgun
+  about A colonist set to close quarters takes the shotgun over the sniper rifle.
+  pawn Ann shooting=12 melee=2 role=Cqb
+  weapon sniper Gun_SniperRifle
+  weapon shotgun Gun_PumpShotgun
+  expect Ann role Cqb
+  run 3000
+  expect Ann hand shotgun
+
+scenario melee-override
+  about The Type menu set to Melee makes a clear shooter take the sword. With Simple Sidearms its primary mode decides instead.
+  requires no-ss
+  pawn Ann shooting=12 melee=4 type=Melee
+  weapon rifle Gun_AssaultRifle
+  weapon sword MeleeWeapon_LongSword stuff=Steel
+  expect Ann role melee
+  run 3000
+  expect Ann hand sword
+

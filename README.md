@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.17.0** · RimWorld **1.6 and 1.7** · packageId **`kruecke.armory`**
+**Version 0.17.1** · RimWorld **1.6 and 1.7** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -502,7 +502,8 @@ Armory/
     Compatibility/             Simple Sidearms and Pick Up And Haul, by reflection
     Model/                     snapshot models and coded reasons
     UI/                        the window, one partial file per tab, shared style
-    Testing/                   marker-armed test driver (inert in normal play)
+    Testing/                   marker-armed test driver and scenario runner (inert in normal play)
+  tests/scenarios/             regression scenarios for the suite
   CHANGELOG.md                 what changed per version
   docs/HANDOFF.md              current state, decisions, next steps
   docs/ARCHITECTURE.md         data flow and rules that are easy to break
@@ -512,6 +513,7 @@ Armory/
   docs/TESTING.md              test driver, manual checks, pitfalls
   docs/WORKSHOP.md             release copy and upload checklist
   docs/screenshots/            Workshop gallery images
+  tools/Test-ArmorySuite.ps1   scenario regression suite in three mod profiles
   tools/Test-Armory.ps1        scripted test on an isolated copy of a real save
   tools/Quicktest-Armory.ps1   quick test on a generated colony
   tools/Publish-Armory.ps1     stages a clean Workshop copy
@@ -544,6 +546,12 @@ Armory/
 
 ### Testing
 
+- `tools/Test-ArmorySuite.ps1` runs the regression suite: every scenario in
+  `tests/scenarios` builds a small colony from scratch on a quicktest map (colonists
+  with set skills and traits, weapons on the floor, in hand, carried, forbidden,
+  walled off...), runs it and checks Armory's plan and the outcome. It runs once
+  without Simple Sidearms, once with it, and once with Simple Sidearms and Pick Up
+  And Haul.
 - `tools/Test-Armory.ps1` copies a real save and its config to an isolated folder,
   loads it with the full mod list and lets Armory's built-in driver
   (`Source/Armory/Testing`, inert without its marker file) dump every colonist, run

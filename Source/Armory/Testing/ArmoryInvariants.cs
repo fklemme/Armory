@@ -128,6 +128,13 @@ namespace Armory.Testing
                 {
                     continue;
                 }
+                // A swap cooldown or manual pause is a deliberate wait, shown as such in the UI.
+                bool hard;
+                if (ArmoryPlanner.GetAutomationNote(analysis.Pawn, snapshot.Map, ArmoryMod.Settings, now,
+                        out hard) != null)
+                {
+                    continue;
+                }
                 int last;
                 if (!lastDecision.TryGetValue(analysis.Pawn.LabelShort, out last))
                 {

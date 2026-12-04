@@ -44,9 +44,12 @@ namespace Armory
             }
 
             ctx.AimCurve = new float[MaxDistance + 1];
+            // A colonist incapable of violence has the accuracy stat disabled, and reading
+            // it logs an error. Such a colonist is never armed; its curve stays zero.
+            bool canAim = !StatDefOf.ShootingAccuracyPawn.Worker.IsDisabledFor(ctx.Pawn);
             for (int distance = MinDistance; distance <= MaxDistance; distance++)
             {
-                ctx.AimCurve[distance] = ShotReport.HitFactorFromShooter(ctx.Pawn, distance);
+                ctx.AimCurve[distance] = canAim ? ShotReport.HitFactorFromShooter(ctx.Pawn, distance) : 0f;
             }
             for (int distance = 0; distance < MinDistance; distance++)
             {

@@ -1,0 +1,119 @@
+# Holds and pauses: states in which Armory must not act, and that it resumes from.
+# No requirement: runs in every profile.
+
+scenario drafted-holds
+  about A drafted colonist is left alone and armed after undrafting.
+  pawn Ann shooting=12 melee=2 drafted
+  weapon rifle Gun_AssaultRifle
+  expect Ann hold Drafted
+  run 2000
+  expect Ann hand none
+  do undraft Ann
+  run 5000
+  expect Ann hand rifle
+
+scenario manual-equip-pauses
+  about A weapon the player orders is kept: Armory pauses for that colonist.
+  set manageSidearms=false      # otherwise the knife becomes a sidearm before the order
+  pawn Ann shooting=12 melee=2
+  weapon rev Gun_Revolver hand=Ann
+  weapon rifle Gun_AssaultRifle forbidden
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  run 300                      # Armory must have seen the colonist before the change
+  do equip Ann knife
+  run 1000
+  expect Ann hand knife
+  do unforbid rifle
+  expect Ann hold ManualPause
+  expect Ann decisions 1 ManualPause
+  run 5000
+  expect Ann hand knife
+
+scenario manual-pause-expires
+  about After the manual pause expires the better weapon is equipped.
+  set manualCooldownTicks=2000
+  set manageSidearms=false      # otherwise the knife becomes a sidearm before the order
+  pawn Ann shooting=12 melee=2
+  weapon rev Gun_Revolver hand=Ann
+  weapon rifle Gun_AssaultRifle forbidden
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  run 300
+  do equip Ann knife
+  run 1000
+  do unforbid rifle
+  expect Ann hold ManualPause
+  run 5000
+  expect Ann hand rifle
+
+scenario respect-manual-off
+  about With "respect manual equip" off, a player-ordered weapon is replaced.
+  set respectManualEquip=false manageSidearms=false
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle forbidden
+  weapon knife MeleeWeapon_Knife stuff=Steel
+  weapon rev Gun_Revolver hand=Ann
+  run 300
+  do equip Ann knife
+  run 1000
+  do unforbid rifle
+  expect Ann hold none
+  run 4000
+  expect Ann hand rifle
+
+scenario downed-and-healed
+  about A downed colonist is not managed; after healing it is armed again.
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle hand=Ann
+  run 300
+  do down Ann
+  expect rifle floor
+  expect Ann hold PawnUnavailable
+  run 1000
+  do heal Ann
+  run 6000
+  expect Ann hand rifle
+  expect Ann decisions 0 ManualPause
+
+scenario asleep-pickup-waits
+  about A sleeping colonist is not woken for a pickup; it picks the rifle up after waking.
+  pawn Ann shooting=12 melee=2 asleep
+  weapon rifle Gun_AssaultRifle
+  run 1500
+  expect Ann hand none
+  do wake Ann
+  run 3000
+  expect Ann hand rifle
+
+scenario too-young
+  about A colonist under the minimum age is not managed.
+  set minimumAge=40
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle
+  expect Ann hold PawnUnavailable
+  run 2500
+  expect Ann hand none
+
+scenario swap-cooldown
+  about After a swap the colonist waits for the cooldown before the next upgrade.
+  set swapCooldownTicks=20000
+  pawn Ann shooting=12 melee=2
+  weapon rev Gun_Revolver
+  weapon rifle Gun_AssaultRifle forbidden
+  run 2500
+  expect Ann hand rev
+  do unforbid rifle
+  run 4000
+  expect Ann hand rev
+  expect rifle floor
+
+scenario nonviolent-never-armed
+  about Regression: a colonist incapable of violence is never armed, and scoring it logs no error (disabled accuracy stat).
+  pawn Pax shooting=12 melee=2 nonviolent
+  pawn Ann shooting=12 melee=2
+  weapon rifle Gun_AssaultRifle
+  weapon rev Gun_Revolver
+  expect Pax hold PawnUnavailable
+  run 3000
+  expect Pax hand none
+  expect Ann hand rifle
+  expect rev floor

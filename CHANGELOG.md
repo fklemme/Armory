@@ -5,6 +5,20 @@ Newest first. One entry per version. The long per-version notes written up to 0.
 `git show ea492a5:docs/HANDOFF.md`. The tag `v0.6.7-stable` marks the last build
 before the Upgrades (then "Demand") rework.
 
+## 0.17.1 - scenario regression suite
+
+- New regression suite: `tools/Test-ArmorySuite.ps1` runs the scenarios in
+  `tests/scenarios`. Each scenario builds a small colony from scratch on a quicktest
+  map, with set skills, traits and apparel, and weapons on the floor, in hand,
+  carried, as Pick Up And Haul cargo, forbidden, biocoded or walled off. It then runs
+  a script of `run`, `do` and `expect` steps and the invariant checks. The suite
+  runs in three mod profiles: without Simple Sidearms, with it, and with Simple
+  Sidearms plus Pick Up And Haul. Format and usage: `docs/TESTING.md`.
+- Fixed: a colonist incapable of violence made RimWorld log "Attempted to calculate
+  value for disabled stat ShootingAccuracyPawn" while Armory scored it. Found by the
+  suite.
+- The `STUCK` invariant ignores colonists in a swap cooldown or manual pause.
+
 ## 0.17.0 - RimWorld 1.7
 
 - Supports RimWorld 1.6 and 1.7 with the same DLL. 1.7 replaces Unity with Ludeon's

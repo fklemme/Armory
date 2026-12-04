@@ -33,6 +33,12 @@ namespace Armory.Testing
         /// <summary>"#N" tokens resolved once per run, so later steps reach the same colonist.</summary>
         private static readonly Dictionary<string, Pawn> Resolved = new Dictionary<string, Pawn>();
 
+        /// <summary>Forgets resolved "#N" colonists (a new scenario has new colonists).</summary>
+        public static void ResetResolved()
+        {
+            Resolved.Clear();
+        }
+
         public static ArmoryTestAction Parse(string value)
         {
             string[] parts = value.Split('|');

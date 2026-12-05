@@ -8,7 +8,7 @@ history to [`CHANGELOG.md`](../CHANGELOG.md), code structure and fragile rules t
 
 | | |
 |---|---|
-| Version | **0.17.1** (`About/About.xml`) |
+| Version | **0.17.2** (`About/About.xml`) |
 | Game | RimWorld 1.6 and 1.7: one `net472` DLL built against `Krafs.Rimworld.Ref` 1.6.4871 (see `docs/RESEARCH.md`, "RimWorld 1.7") |
 | Build | Clean: 0 warnings, 0 errors |
 | Tests | Scenario suite `tools/Test-ArmorySuite.ps1` (`tests/scenarios`, three mod profiles); live save `tools/Test-Armory.ps1 -Scenario all` |
@@ -19,8 +19,8 @@ history to [`CHANGELOG.md`](../CHANGELOG.md), code structure and fragile rules t
 
 The features are considered complete:
 
-- the hand weapon plus two sidearms (one of the opposite type, and an optional ranged
-  weapon that closes a range gap) are equipped automatically;
+- the primary weapon plus two sidearms (a backup of the opposite type, and an optional
+  situational ranged weapon that closes a range gap) are equipped automatically;
 - Simple Sidearms hand alignment;
 - Upgrades proposals (craft, research, buy);
 - Pick Up And Haul safety;
@@ -89,8 +89,8 @@ Details: [`TESTING.md`](TESTING.md).
   - 3440x1440 at UI scale 1.25, the user's own screen.
 - **Manager-agnostic:** Armory does not use Auto Arm's or Equipment Manager's
   internals. When either is loaded, automation pauses unless overridden.
-- **Simple Sidearms:** its forced states are always respected. Its hand preference
-  is aligned to Armory's hand through SS's own API, and SS memory is never edited
+- **Simple Sidearms:** its forced states are always respected. Its primary preference
+  is aligned to Armory's primary through SS's own API, and SS memory is never edited
   directly.
 - **Unforbidding:** only weapons a colonist dropped when downed are unforbidden.
 - **Test save:** the user's real colony, about 14 colonists and about 50 loose

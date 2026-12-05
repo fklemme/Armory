@@ -156,7 +156,7 @@ namespace Armory
         {
             float x = rect.x;
             if (TabButton(new Rect(x, rect.y, 110f, rect.height), "Colonists", view == ArmoryView.Colonists,
-                    "Each colonist's hand weapon, Sidearm 1 and Sidearm 2, status and ranked alternatives. Listed in colonist-bar order; drag portraits to reorder. Double-click a row to jump to that colonist on the map."))
+                    "Each colonist's primary weapon, backup and situational sidearm, status and ranked alternatives. Listed in colonist-bar order; drag portraits to reorder. Double-click a row to jump to that colonist on the map."))
             {
                 view = ArmoryView.Colonists;
                 selectedCandidate = -1;

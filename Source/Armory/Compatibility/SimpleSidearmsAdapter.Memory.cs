@@ -522,7 +522,7 @@ namespace Armory.Compatibility
             }
             catch (Exception exception)
             {
-                Disable("aligning the Simple Sidearms hand preference failed", exception);
+                Disable("aligning the Simple Sidearms primary preference failed", exception);
                 return false;
             }
         }

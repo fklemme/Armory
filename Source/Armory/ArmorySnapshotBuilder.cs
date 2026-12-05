@@ -294,12 +294,12 @@ namespace Armory
         {
             if (analysis.HandTypeOverride == HandType.Ranged)
             {
-                SetHandType(analysis, true, "manual hand type");
+                SetHandType(analysis, true, "manual primary type");
                 return;
             }
             if (analysis.HandTypeOverride == HandType.Melee)
             {
-                SetHandType(analysis, false, "manual hand type");
+                SetHandType(analysis, false, "manual primary type");
                 return;
             }
 

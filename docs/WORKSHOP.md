@@ -86,7 +86,7 @@ After the upload:
 - Let a colonist with a pending sidearm pickup rest for several planner cycles
   and verify the queue never holds more than one `EquipSecondary` job. After
   waking, exactly one sidearm should be added.
-- Test the automatic hand type with and without Simple Sidearms:
+- Test the automatic primary type with and without Simple Sidearms:
   - without SS, a clear shooter holding a melee weapon should be marked
     as a type switch and the planner should queue a ranged weapon;
   - a pawn with higher melee passion, Brawler, a shield belt or a bonded melee
@@ -125,7 +125,7 @@ Gallery source: `docs/screenshots/` (1920x1080, UI scale 1.25), taken with 0.16.
 Upload in this order:
 
 1. [`1_colonists.jpg`](screenshots/1_colonists.jpg) - Colonists tab: a fully equipped
-   marksman with Hand, Sidearm 1 and a range-gap Sidearm 2, and the full candidate list.
+   marksman with a primary weapon, a backup and a range-gap situational sidearm, and the full candidate list.
 2. [`2_colonists_melee.jpg`](screenshots/2_colonists_melee.jpg) - a melee colonist
    whose best weapon is blocked, with the reason shown.
 3. [`3_weapons.jpg`](screenshots/3_weapons.jpg) - Weapons tab: loose weapons, the best
@@ -149,7 +149,7 @@ It works on its own, and gets much better with [url=https://steamcommunity.com/s
 
 [h2]What it does[/h2]
 [list]
-[*][b]Automatic loadouts.[/b] Each colonist gets a hand weapon and, with Simple Sidearms, two sidearms: one of the opposite type (a knife for a shooter, a pistol for a brawler) and an optional ranged weapon that is only added when it covers a range the others do not. Colonists pick up upgrades between jobs, one at a time, without dropping their work.
+[*][b]Automatic loadouts.[/b] Each colonist gets a primary weapon and, with Simple Sidearms, two sidearms: a backup of the opposite type (a knife for a shooter, a pistol for a brawler) and an optional situational gun that is only added when it covers a range the others do not. Colonists pick up upgrades between jobs, one at a time, without dropping their work.
 [*][b]Fit for the colonist, not just the weapon.[/b] Scores use RimWorld's real accuracy at each distance, the colonist's skills and traits, armour penetration and a ranged role (close quarters, assault, line or marksman) that you can override per colonist. Melee and ranged weapons are never compared against each other.
 [*][b]Every decision explained.[/b] The Colonists tab shows each colonist's plan: what happens next, or why nothing happens (drafted, recently changed weapons by hand, a Simple Sidearms forced weapon...). Every candidate is listed with its status: forbidden, unreachable, reserved, biocoded, too heavy, a persona weapon that needs a bond, and so on.
 [*][b]Weapon overview.[/b] The Weapons tab lists loose weapons with value, DPS, armour penetration, accuracy per range and the colonist who would use each one best.

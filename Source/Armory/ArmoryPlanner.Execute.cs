@@ -92,7 +92,7 @@ namespace Armory
             lastSwap[pawn.thingIDNumber] = now;
             Issued(pawn, hand, now);
             ArmoryGameComponent.Record(now, pawn, hand, step.Kind, step.Detail);
-            DebugLog("restored {0} as {1}'s hand", hand, pawn);
+            DebugLog("restored {0} as {1}'s primary", hand, pawn);
             return true;
         }
 

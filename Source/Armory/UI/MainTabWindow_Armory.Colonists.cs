@@ -121,16 +121,16 @@ namespace Armory
                 out Rect sidearmTwo, out Rect status);
             Color color = ArmoryStyle.ColumnHeader;
             DrawCell(name, "Colonist", TextAnchor.MiddleLeft, GameFont.Tiny, color);
-            DrawCell(hand, "Hand", TextAnchor.MiddleLeft, GameFont.Tiny, color);
-            TooltipHandler.TipRegion(hand, "The weapon in hand.");
+            DrawCell(hand, "Primary", TextAnchor.MiddleLeft, GameFont.Tiny, color);
+            TooltipHandler.TipRegion(hand, "The primary weapon: the one the colonist fights with.");
             if (showSidearms)
             {
-                DrawCell(sidearmOne, "Sidearm 1", TextAnchor.MiddleLeft, GameFont.Tiny, color);
+                DrawCell(sidearmOne, "Backup", TextAnchor.MiddleLeft, GameFont.Tiny, color);
                 TooltipHandler.TipRegion(sidearmOne,
                     "The opposite-type sidearm: a melee backup for shooters, a ranged one for melee fighters.");
-                DrawCell(sidearmTwo, "Sidearm 2", TextAnchor.MiddleLeft, GameFont.Tiny, color);
+                DrawCell(sidearmTwo, "Situational", TextAnchor.MiddleLeft, GameFont.Tiny, color);
                 TooltipHandler.TipRegion(sidearmTwo,
-                    "A ranged sidearm that covers a range the hand weapon handles badly.");
+                    "A ranged sidearm that covers a range the primary weapon handles badly.");
             }
             DrawCell(status, "Armory", TextAnchor.MiddleLeft, GameFont.Tiny, color);
             TooltipHandler.TipRegion(status,
@@ -221,7 +221,7 @@ namespace Armory
             ThingWithComps hand = pawn.Current;
             if (hand == null)
             {
-                return "No hand weapon equipped.";
+                return "No primary weapon equipped.";
             }
             if (pawn.DrawnSidearm && pawn.LogicalHand != null)
             {
@@ -230,7 +230,7 @@ namespace Armory
                         ? "Armory will put " + pawn.LogicalHand.LabelCap + " back in hand."
                         : "Armory leaves it in hand for now.");
             }
-            return string.Format("Equipped hand weapon: {0} (score {1:0}).", hand.LabelCap,
+            return string.Format("Equipped primary weapon: {0} (score {1:0}).", hand.LabelCap,
                 pawn.CurrentScore);
         }
 
@@ -291,7 +291,7 @@ namespace Armory
                 return "Extras are retained while sidearm automation is off.";
             }
             return HasDeferredExtraCleanup(pawn)
-                ? "Extras are retained while the protected hand/sidearm choices conflict."
+                ? "Extras are retained while the protected primary/sidearm choices conflict."
                 : "Extras will be dropped automatically.";
         }
 
@@ -305,9 +305,9 @@ namespace Armory
             }
             if (pawn.BestCarriedSidearmOne == null)
             {
-                return "No Sidearm 1 carried. " + SlotPlanText(pawn.Plan == null ? null : pawn.Plan.Sidearm1);
+                return "No backup carried. " + SlotPlanText(pawn.Plan == null ? null : pawn.Plan.Sidearm1);
             }
-            return string.Format("Carried Sidearm 1: {0} (score {1:0}). {2}",
+            return string.Format("Carried backup: {0} (score {1:0}). {2}",
                 text, pawn.BestCarriedSidearmOneScore,
                 SidearmOneExtraCount(pawn) > 0
                     ? ExtraCleanupText(pawn)
@@ -324,7 +324,7 @@ namespace Armory
             }
             if (pawn.BestCarriedSidearmTwo == null)
             {
-                return "No Sidearm 2 carried. " + SlotPlanText(pawn.Plan == null ? null : pawn.Plan.Sidearm2);
+                return "No situational sidearm carried. " + SlotPlanText(pawn.Plan == null ? null : pawn.Plan.Sidearm2);
             }
             ArmorySettings settings = ArmoryMod.Settings;
             float threshold = settings == null ? 0.1f : settings.upgradeThreshold;
@@ -333,7 +333,7 @@ namespace Armory
                 : pawn.CarriedSidearmTwoText;
             bool useful = pawn.IsCarriedSidearmTwoUseful(threshold);
             bool held = pawn.DrawnSidearm && pawn.Current == pawn.BestCarriedSidearmTwo;
-            return string.Format("Carried Sidearm 2: {0} (score {1:0}). {2}{3}{4}",
+            return string.Format("Carried situational sidearm: {0} (score {1:0}). {2}{3}{4}",
                 text, pawn.BestCarriedSidearmTwoScore, complement,
                 useful
                     ? string.Empty
@@ -392,10 +392,10 @@ namespace Armory
             {
                 string target = pawn.RoleIsRanged.Value ? "ranged" : "melee";
                 return top == null
-                    ? "This colonist's hand type is " + target +
-                      ", but no ready " + target + " hand weapon is available yet. The current weapon is kept."
+                    ? "This colonist's primary type is " + target +
+                      ", but no ready " + target + " primary weapon is available yet. The current weapon is kept."
                     : string.Format(
-                        "This colonist's hand type is {0}. Armory will switch from the current {1} weapon to {2} (score {3:0}).",
+                        "This colonist's primary type is {0}. Armory will switch from the current {1} weapon to {2} (score {3:0}).",
                         target,
                         pawn.Current != null && pawn.Current.def != null && pawn.Current.def.IsMeleeWeapon
                             ? "melee"
@@ -404,12 +404,12 @@ namespace Armory
             }
             if (top == null)
             {
-                return "No usable hand candidate is currently available.";
+                return "No usable primary candidate is currently available.";
             }
             if (pawn.HandBaselineScore <= 0.01f)
             {
                 return string.Format(
-                    "Best available: {0} (score {1:0}). The colonist has no hand weapon, so this would fill the empty slot.",
+                    "Best available: {0} (score {1:0}). The colonist has no primary weapon, so this would fill the empty slot.",
                     top.Weapon.Label, top.Score);
             }
 
@@ -418,7 +418,7 @@ namespace Armory
                 top.Weapon.Label, top.Score, percent,
                 top.Score >= pawn.HandBaselineScore ? "better" : "worse",
                 pawn.HandBaselineWeapon == null
-                    ? "the current hand weapon"
+                    ? "the current primary weapon"
                     : pawn.HandBaselineWeapon.LabelCap);
         }
 
@@ -552,12 +552,12 @@ namespace Armory
             if (plan.Hand.Blocked != null && (pawn.Current == null || pawn.HandTypeMismatch))
             {
                 color = ArmoryStyle.Warn;
-                return "Hand blocked: " + plan.Hand.Blocked.Text;
+                return "Primary blocked: " + plan.Hand.Blocked.Text;
             }
             if (pawn.Current == null)
             {
                 color = ArmoryStyle.Warn;
-                return "No hand weapon";
+                return "No primary weapon";
             }
             if (pawn.HandTypeMismatch)
             {
@@ -572,7 +572,7 @@ namespace Armory
             if (pawn.SidearmState == null)
             {
                 color = ArmoryStyle.Ok;
-                return pawn.HandLocked ? "Equipped (hand locked)" : "Hand equipped";
+                return pawn.HandLocked ? "Equipped (bonded)" : "Primary equipped";
             }
             ArmorySettings settings = ArmoryMod.Settings;
             if (settings != null && !settings.manageSidearms)
@@ -588,16 +588,16 @@ namespace Armory
             if (pawn.BestCarriedSidearmOne == null)
             {
                 color = ArmoryStyle.Warn;
-                return plan.Sidearm1.Blocked != null ? "No usable Sidearm 1" : "No Sidearm 1";
+                return plan.Sidearm1.Blocked != null ? "No usable backup" : "No backup";
             }
             if (pawn.BestCarriedSidearmTwo == null)
             {
                 bool usable = plan.Sidearm2.Blocked != null;
                 color = usable ? ArmoryStyle.Warn : ArmoryStyle.Muted;
-                return usable ? "No usable Sidearm 2" : "No useful Sidearm 2";
+                return usable ? "Situational blocked" : "No situational needed";
             }
             color = ArmoryStyle.Ok;
-            return pawn.HandLocked ? "Equipped (hand locked)" : "Fully equipped";
+            return pawn.HandLocked ? "Equipped (bonded)" : "Fully equipped";
         }
 
         private static string StepStatus(PawnAnalysis pawn, PlanStep step, out Color color)
@@ -606,25 +606,25 @@ namespace Armory
             {
                 case PlanAction.RestoreHand:
                     color = ArmoryStyle.Action;
-                    return "Restoring hand";
+                    return "Restoring primary";
                 case PlanAction.EquipHand:
                     color = ArmoryStyle.Action;
                     if (pawn.HandTypeMismatch && pawn.RoleIsRanged.HasValue)
                     {
                         return "Switching to " + (pawn.RoleIsRanged.Value ? "ranged" : "melee");
                     }
-                    return pawn.Current == null ? "Hand weapon available" : "Hand upgrade available";
+                    return pawn.Current == null ? "Primary weapon available" : "Primary upgrade available";
                 case PlanAction.DropSidearm:
                     color = ArmoryStyle.Warn;
                     return "Cleaning up sidearms";
                 case PlanAction.AddSidearm:
                     color = ArmoryStyle.Action;
-                    return step.Slot == WeaponSlot.Sidearm2 ? "Sidearm 2 available" : "Sidearm 1 available";
+                    return step.Slot == WeaponSlot.Sidearm2 ? "Situational available" : "Backup available";
                 case PlanAction.UpgradeSidearm:
                     color = ArmoryStyle.Action;
                     return step.Slot == WeaponSlot.Sidearm2
-                        ? "Sidearm 2 upgrade available"
-                        : "Sidearm 1 upgrade available";
+                        ? "Situational upgrade available"
+                        : "Backup upgrade available";
                 default:
                     color = ArmoryStyle.Muted;
                     return step.Action.ToString();
@@ -634,8 +634,8 @@ namespace Armory
         private static bool IsSSRoleBlock(string blocker)
         {
             return !string.IsNullOrEmpty(blocker) &&
-                   (blocker.StartsWith("Requires a ranged hand") ||
-                    blocker.StartsWith("Requires a melee hand"));
+                   (blocker.StartsWith("Requires a ranged primary") ||
+                    blocker.StartsWith("Requires a melee primary"));
         }
 
         private static string SidearmWaitReason(PawnAnalysis pawn)
@@ -646,7 +646,7 @@ namespace Armory
             }
             if (pawn.Current == null)
             {
-                return "No hand weapon yet; the sidearm waits until the colonist is armed.";
+                return "No primary weapon yet; the sidearm waits until the colonist is armed.";
             }
             if (!WaitsForHandType(pawn))
             {
@@ -654,7 +654,7 @@ namespace Armory
             }
 
             return string.Format(
-                "Waiting for Simple Sidearms to switch to a {0} hand before adding the {1} sidearm.",
+                "Waiting for Simple Sidearms to switch to a {0} primary before adding the {1} sidearm.",
                 pawn.RoleIsRanged.Value ? "ranged" : "melee",
                 pawn.RoleIsRanged.Value ? "melee" : "ranged");
         }

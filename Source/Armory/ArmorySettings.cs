@@ -110,26 +110,26 @@ namespace Armory
             listing.GapLine();
             if (ArmoryMod.SimpleSidearmsLoaded)
             {
-                listing.CheckboxLabeled("Respect Simple Sidearms hand type and forced weapons",
+                listing.CheckboxLabeled("Respect Simple Sidearms primary type and forced weapons",
                     ref respectSimpleSidearms);
                 listing.Label(respectSimpleSidearms
-                    ? "Armory follows the colonist's Simple Sidearms hand type and leaves forced weapons alone. It also makes its chosen hand weapon Simple Sidearms' default ranged or preferred melee weapon, so both mods agree on the hand."
-                    : "Armory ignores Simple Sidearms' hand type and forced states. Expect the two mods to fight over the hand weapon.");
+                    ? "Armory follows the colonist's Simple Sidearms primary type and leaves forced weapons alone. It also makes its chosen primary weapon Simple Sidearms' default ranged or preferred melee weapon, so both mods agree on the primary weapon."
+                    : "Armory ignores Simple Sidearms' primary type and forced states. Expect the two mods to fight over the primary weapon.");
                 listing.Label("Simple Sidearms' primary mode is per colonist. Changing the mod's default only affects newly generated colonists; use the Simple Sidearms gizmo on an existing colonist to switch that colonist to melee or by skill.");
 
                 listing.CheckboxLabeled("Manage sidearms", ref manageSidearms);
                 if (manageSidearms)
                 {
-                    listing.Label("Armory keeps one hand weapon, one opposite-type Sidearm 1, and an optional ranged Sidearm 2. Sidearm 2 is added only when it closes a real range gap and Simple Sidearms has room for it. Melee colonists can carry two ranged sidearms.");
+                    listing.Label("Armory keeps one primary weapon, an opposite-type backup sidearm, and an optional ranged situational sidearm. The situational sidearm is added only when it closes a real range gap and Simple Sidearms has room for it. Melee colonists can carry two ranged sidearms.");
                     listing.CheckboxLabeled("Upgrade sidearms when a better valid one is available",
                         ref replaceWorseSidearms);
-                    listing.Label("Armory drops duplicate and extra sidearms automatically. It keeps one usable fallback until a legal replacement is ready. Upgrades replace Sidearm 1 or Sidearm 2 in their own slot; Armory never drops one slot to fill the other. When Simple Sidearms has no free slot, the old weapon is dropped right before the colonist walks to the new one, and only while the colonist is not sleeping or busy with something that cannot be interrupted. Dropped weapons stay on the ground.");
+                    listing.Label("Armory drops duplicate and extra sidearms automatically. It keeps one usable fallback until a legal replacement is ready. Upgrades replace the backup or the situational sidearm in its own slot; Armory never drops one slot to fill the other. When Simple Sidearms has no free slot, the old weapon is dropped right before the colonist walks to the new one, and only while the colonist is not sleeping or busy with something that cannot be interrupted. Dropped weapons stay on the ground.");
 
                 }
             }
             else
             {
-                listing.Label("Simple Sidearms is not loaded. Hand-type coexistence and sidearm management are inactive.");
+                listing.Label("Simple Sidearms is not loaded. Primary-type coexistence and sidearm management are inactive.");
             }
 
             listing.GapLine();

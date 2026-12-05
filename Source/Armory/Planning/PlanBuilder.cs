@@ -265,7 +265,7 @@ namespace Armory
                 Slot = WeaponSlot.Hand,
                 Target = hand,
                 Kind = DecisionKind.EquipHand,
-                Detail = "Putting the hand weapon back after a sidearm"
+                Detail = "Putting the primary weapon back after a sidearm"
             };
         }
 
@@ -299,23 +299,23 @@ namespace Armory
             }
             if (analysis.Current == null)
             {
-                return "No hand weapon equipped";
+                return "No primary weapon equipped";
             }
             if (analysis.HandTypeMismatch && analysis.RoleIsRanged.HasValue)
             {
                 string from = analysis.Current.def != null && analysis.Current.def.IsMeleeWeapon
                     ? "melee"
                     : "ranged";
-                return "Switching hand type from " + from + " to " +
+                return "Switching primary type from " + from + " to " +
                        (analysis.RoleIsRanged.Value ? "ranged" : "melee");
             }
             if (analysis.HasRole)
             {
                 return analysis.RoleIsRanged.Value
-                    ? "No ranged hand weapon equipped"
-                    : "No melee hand weapon equipped";
+                    ? "No ranged primary weapon equipped"
+                    : "No melee primary weapon equipped";
             }
-            return "No hand weapon equipped";
+            return "No primary weapon equipped";
         }
 
         // ---- sidearms ---------------------------------------------------------------
@@ -330,17 +330,17 @@ namespace Armory
 
             if (analysis.DrawnSidearm)
             {
-                one.Note = two.Note = "After the hand weapon is back";
+                one.Note = two.Note = "After the primary weapon is back";
                 return;
             }
             if (analysis.Current == null)
             {
-                one.Note = two.Note = "Waiting for a hand weapon";
+                one.Note = two.Note = "Waiting for a primary weapon";
                 return;
             }
             if (analysis.Current.def != null && analysis.Current.def.IsRangedWeapon != roleRanged)
             {
-                one.Note = two.Note = "Waiting for the hand type switch";
+                one.Note = two.Note = "Waiting for the primary type switch";
                 return;
             }
 
@@ -392,7 +392,7 @@ namespace Armory
                 {
                     one.Note = roleRanged ? "No melee weapon available" : "No ranged weapon available";
                 }
-                two.Note = "Waits for Sidearm 1";
+                two.Note = "Waits for the backup";
                 return;
             }
             if (settings.replaceWorseSidearms && SimpleSidearmsAdapter.CanDropSidearms &&
@@ -429,7 +429,7 @@ namespace Armory
                 }
                 else if (carriedTwo != analysis.Current)
                 {
-                    plan.Add(DropStep(analysis, carriedTwo, "Sidearm 2 no longer fills a range gap"));
+                    plan.Add(DropStep(analysis, carriedTwo, "Situational sidearm no longer fills a range gap"));
                 }
                 return;
             }

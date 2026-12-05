@@ -67,7 +67,7 @@ namespace Armory
             {
                 GUI.color = ArmoryStyle.Muted;
                 Widgets.Label(new Rect(inner.x, inner.y + 36f, inner.width, 24f),
-                    "No automatic decisions yet. Hand and sidearm equips, drops and skips appear here with the reason.");
+                    "No automatic decisions yet. Primary and sidearm equips, drops and skips appear here with the reason.");
                 GUI.color = Color.white;
                 return;
             }
@@ -78,7 +78,7 @@ namespace Armory
             float rowWidth = scrollRect.width - 20f;
 
             // Column layout: Ago | Colonist | Action | Weapon | Reason. The action comes
-            // before the weapon so "Equip hand" / "Equip sidearm" reads as a sentence with
+            // before the weapon so "Equip primary" / "Equip sidearm" reads as a sentence with
             // the weapon, and the reason gets the widest column.
             const float agoWidth = 60f;
             const float colonistX = 72f;
@@ -140,12 +140,12 @@ namespace Armory
             switch (kind)
             {
                 case DecisionKind.EquipHand:
-                    return "Equip hand weapon";
+                    return "Equip primary weapon";
                 // Sidearm pickups are recorded when the job is queued, not completed.
                 case DecisionKind.EquipSidearmOne:
-                    return "Queue Sidearm 1";
+                    return "Queue backup";
                 case DecisionKind.EquipSidearmTwo:
-                    return "Queue Sidearm 2";
+                    return "Queue situational";
                 case DecisionKind.SkipUpgrade:
                     return "Skip upgrade";
                 case DecisionKind.DropForUpgrade:
@@ -161,7 +161,7 @@ namespace Armory
                 case DecisionKind.RestoreSidearm:
                     return "Queue sidearm restore";
                 case DecisionKind.AlignSimpleSidearms:
-                    return "Align SS hand";
+                    return "Align SS primary";
                 case DecisionKind.ManualPause:
                     return "Manual change: pause";
                 case DecisionKind.ReclaimDropped:

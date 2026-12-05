@@ -9,12 +9,15 @@ hand weapon.
 
 ## Loadout
 
-| Slot | Type | Rule |
+| Slot (UI name) | Type | Rule |
 |---|---|---|
-| **Hand** | The hand type | The best hand weapon of that type |
-| **Sidearm 1** | The opposite type | The best weapon that passes SS's sidearm rules |
-| **Sidearm 2** | Ranged | Optional; only when it closes a real range gap |
+| **Hand** (Primary) | The hand type | The best hand weapon of that type |
+| **Sidearm 1** (Backup) | The opposite type | The best weapon that passes SS's sidearm rules |
+| **Sidearm 2** (Situational) | Ranged | Optional; only when it closes a real range gap |
 
+- The player sees the slots as **Primary**, **Backup** and **Situational**, and the
+  hand type as the primary type. The code (`WeaponSlot.Hand`, `Sidearm1`, `Sidearm2`)
+  and this document keep the internal names.
 - A ranged hand gets a melee Sidearm 1 and a ranged Sidearm 2.
 - A melee hand gets two ranged sidearms.
 - Priority is Hand, then Sidearm 1, then Sidearm 2. Armory never drops one slot to

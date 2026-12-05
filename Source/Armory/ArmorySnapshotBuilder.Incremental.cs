@@ -222,27 +222,27 @@ namespace Armory
                     row.PawnCandidates.Sort((a, b) => b.Score.CompareTo(a.Score));
                     if (row.BestHandPawn != null)
                     {
-                        row.Status = "Hand";
+                        row.Status = "Primary";
                     }
                     else if (row.BestSidearmOnePawn != null)
                     {
-                        row.Status = "Sidearm 1";
+                        row.Status = "Backup";
                     }
                     else if (row.BestSidearmTwoPawn != null)
                     {
-                        row.Status = "Sidearm 2";
+                        row.Status = "Situational";
                     }
                     else if (row.BestAnyHandPawn != null)
                     {
-                        row.Status = "Hand (blocked)";
+                        row.Status = "Primary (blocked)";
                     }
                     else if (row.BestAnySidearmOnePawn != null)
                     {
-                        row.Status = "Sidearm 1 (blocked)";
+                        row.Status = "Backup (blocked)";
                     }
                     else if (row.BestAnySidearmTwoPawn != null)
                     {
-                        row.Status = "Sidearm 2 (blocked)";
+                        row.Status = "Situational (blocked)";
                     }
                     else
                     {

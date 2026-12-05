@@ -447,8 +447,8 @@ namespace Armory
             else
             {
                 string slotLabel = bestSlot == WeaponSlot.Sidearm2
-                    ? "Sidearm 2"
-                    : bestSlot == WeaponSlot.Sidearm1 ? "Sidearm 1" : "Hand";
+                    ? "Situational"
+                    : bestSlot == WeaponSlot.Sidearm1 ? "Backup" : "Primary";
                 statusText = bestReady ? slotLabel : slotLabel + " (blocked)";
                 statusColor = bestReady
                     ? (bestSlot == WeaponSlot.Hand ? ArmoryStyle.Ok : ArmoryStyle.Ok)
@@ -675,27 +675,27 @@ namespace Armory
         {
             if (row.BestHandPawn != null)
             {
-                return "Best use is the hand slot. This is the strongest ready hand choice for at least one colonist.";
+                return "Best use is the primary slot. This is the strongest ready primary choice for at least one colonist.";
             }
             if (row.BestSidearmOnePawn != null)
             {
-                return "Best use is Sidearm 1. Hand use is blocked or not needed, but it is ready as an opposite-type sidearm.";
+                return "Best use is the backup. Primary use is blocked or not needed, but it is ready as an opposite-type sidearm.";
             }
             if (row.BestSidearmTwoPawn != null)
             {
-                return "Best use is Sidearm 2. It covers a range gap that the hand and Sidearm 1 leave open.";
+                return "Best use is the situational sidearm. It covers a range gap that the primary and backup leave open.";
             }
             if (row.BestAnyHandPawn != null)
             {
-                return "Best as a hand weapon, but that colonist cannot equip it right now. Open the detail for the blocker.";
+                return "Best as a primary weapon, but that colonist cannot equip it right now. Open the detail for the blocker.";
             }
             if (row.BestAnySidearmOnePawn != null)
             {
-                return "Best as Sidearm 1, but that colonist cannot carry it right now. Open the detail for the blocker.";
+                return "Best as backup, but that colonist cannot carry it right now. Open the detail for the blocker.";
             }
             if (row.BestAnySidearmTwoPawn != null)
             {
-                return "Best as Sidearm 2, but that colonist cannot carry it right now. Open the detail for the blocker.";
+                return "Best as situational sidearm, but that colonist cannot carry it right now. Open the detail for the blocker.";
             }
             return "No colonist can use this weapon: it is not a fit, or every candidate is permanently blocked.";
         }
@@ -742,7 +742,7 @@ namespace Armory
             TipCell(range, "Maximum firing range in tiles. Click to sort.");
             TipCell(value, "Base market value in silver for this item's material, quality and condition. This is before negotiator skill and buy/sell multipliers. Click to sort.");
             TipCell(best, "Colonist with the highest score for this weapon in its best ready slot. Click to sort.");
-            TipCell(status, "Where this loose weapon is the best choice: hand, Sidearm 1, Sidearm 2, or blocked in that slot.");
+            TipCell(status, "Where this loose weapon is the best choice: primary, backup, situational, or blocked in that slot.");
 
             if (Widgets.ButtonInvisible(label))
             {
@@ -854,8 +854,8 @@ namespace Armory
                         scoreWidth, 18f), best.Score.ToString("0"), TextAnchor.MiddleRight,
                     GameFont.Tiny, new Color(0.86f, 0.82f, 0.68f));
                 string slot = best.Slot == WeaponSlot.Sidearm2
-                    ? "Sidearm 2"
-                    : best.Slot == WeaponSlot.Sidearm1 ? "Sidearm 1" : "Hand";
+                    ? "Situational"
+                    : best.Slot == WeaponSlot.Sidearm1 ? "Backup" : "Primary";
                 string status = best.Ready ? slot : slot + " (blocked)";
                 Color statusColor = best.Ready
                     ? (best.Slot == WeaponSlot.Hand ? ArmoryStyle.Ok : ArmoryStyle.Ok)
@@ -922,7 +922,7 @@ namespace Armory
                         ? "new slot"
                         : FormatPct(DeltaFor(row.BestHandPawn, row.BestHandScore)) + " vs current";
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
-                    string.Format("Best hand fit: {0}  ({1})", row.BestHandPawn.Pawn.LabelShort,
+                    string.Format("Best primary fit: {0}  ({1})", row.BestHandPawn.Pawn.LabelShort,
                         handDelta),
                     ArmoryStyle.Ok);
             }
@@ -931,7 +931,7 @@ namespace Armory
                 handBlocked = true;
                 string primaryReason = ReasonFor(row.BestAnyHandPawn, row.Weapon);
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
-                    string.Format("Best hand fit: {0}, but blocked",
+                    string.Format("Best primary fit: {0}, but blocked",
                         row.BestAnyHandPawn.Pawn.LabelShort),
                     ArmoryStyle.Warn);
                 y += 21f;
@@ -944,7 +944,7 @@ namespace Armory
                     Text.Anchor = TextAnchor.UpperLeft;
                     GUI.color = ArmoryStyle.Warn;
                     Widgets.Label(new Rect(rect.x, y, rect.width, 48f),
-                        "This colonist's Simple Sidearms hand type is the other type. Change it in the Simple Sidearms gizmo, or turn off Respect Simple Sidearms in Armory settings.");
+                        "This colonist's Simple Sidearms primary type is the other type. Change it in the Simple Sidearms gizmo, or turn off Respect Simple Sidearms in Armory settings.");
                     GUI.color = Color.white;
                     Text.WordWrap = previousWrap;
                     y += 44f;
@@ -953,14 +953,14 @@ namespace Armory
             else
             {
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
-                    "No colonist can use it in the hand slot.", ArmoryStyle.Bad);
+                    "No colonist can use it in the primary slot.", ArmoryStyle.Bad);
             }
             y += handBlocked ? 8f : 24f;
 
             if (row.BestSidearmOnePawn != null)
             {
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
-                    string.Format("Best as Sidearm 1 for {0} (hand use is blocked or not needed).",
+                    string.Format("Best as backup for {0} (primary use is blocked or not needed).",
                         row.BestSidearmOnePawn.Pawn.LabelShort),
                     ArmoryStyle.Action);
                 y += 22f;
@@ -968,7 +968,7 @@ namespace Armory
             else if (row.BestAnySidearmOnePawn != null)
             {
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
-                    string.Format("Best Sidearm 1 fit: {0}, but blocked",
+                    string.Format("Best backup fit: {0}, but blocked",
                         row.BestAnySidearmOnePawn.Pawn.LabelShort),
                     ArmoryStyle.Warn);
                 y += 21f;
@@ -984,7 +984,7 @@ namespace Armory
                     ? "  (" + candidate.ComplementText + ")"
                     : string.Empty;
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
-                    string.Format("Best as Sidearm 2 for {0}{1}.",
+                    string.Format("Best as situational sidearm for {0}{1}.",
                         row.BestSidearmTwoPawn.Pawn.LabelShort, coverage),
                     ArmoryStyle.Action);
                 y += 22f;
@@ -992,7 +992,7 @@ namespace Armory
             else if (row.BestAnySidearmTwoPawn != null)
             {
                 DrawColoredLine(new Rect(rect.x, y, rect.width, 22f),
-                    string.Format("Best Sidearm 2 fit: {0}, but blocked",
+                    string.Format("Best situational fit: {0}, but blocked",
                         row.BestAnySidearmTwoPawn.Pawn.LabelShort),
                     ArmoryStyle.Warn);
                 y += 21f;
@@ -1069,14 +1069,14 @@ namespace Armory
                 }
                 else if (holdsIt)
                 {
-                    status = "Equipped in hand";
+                    status = "Equipped as primary";
                     color = new Color(0.75f, 0.8f, 0.9f);
                 }
                 else if (handCandidate != null)
                 {
                     string reason;
                     bool ready = IsHandReady(pawn, handCandidate, out reason);
-                    status = ready ? "Can equip in hand" : reason;
+                    status = ready ? "Can equip as primary" : reason;
                     color = ready ? ArmoryStyle.Ok : ArmoryStyle.Bad;
                 }
                 else if (sidearmOneCandidate != null && sidearmOneCandidate.AlreadyCarried)
@@ -1088,7 +1088,7 @@ namespace Armory
                 {
                     bool ready = IsSidearmReady(pawn, sidearmOneCandidate);
                     string reason = SidearmReason(pawn, sidearmOneCandidate);
-                    status = ready ? "Can carry as Sidearm 1" : reason;
+                    status = ready ? "Can carry as backup" : reason;
                     color = ready ? ArmoryStyle.Ok : ArmoryStyle.Bad;
                 }
                 else
@@ -1109,7 +1109,7 @@ namespace Armory
                     }
                     else
                     {
-                        status = ready ? "Can carry as Sidearm 2" + complement : reason;
+                        status = ready ? "Can carry as situational" + complement : reason;
                         color = ready ? ArmoryStyle.Ok : ArmoryStyle.Bad;
                     }
                 }

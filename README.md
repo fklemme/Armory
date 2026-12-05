@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.17.1** · RimWorld **1.6 and 1.7** · packageId **`kruecke.armory`**
+**Version 0.17.2** · RimWorld **1.6 and 1.7** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -40,21 +40,21 @@ Every free colonist, including pawns in pods and caskets (greyed out, with the
 container). The list follows the **colonist bar** order; drag a portrait to reorder
 both.
 
-**List (left):** one line per colonist with the hand weapon, Sidearm 1, Sidearm 2
-(with Simple Sidearms) and Armory's status: a coloured dot and a short text such as
-`Fully equipped`, `Equip Charge lance` or `No usable Sidearm 2`. Hover the status for
+**List (left):** one line per colonist with the primary weapon, the backup and the situational
+sidearm (with Simple Sidearms) and Armory's status: a coloured dot and a short text such as
+`Fully equipped`, `Equip Charge lance` or `Situational blocked`. Hover the status for
 the full plan. Double-click a row to close Armory and jump to the colonist.
 
 **Detail (right):**
 
-- a header with the hand type and ranged role, each with a menu to override it
+- a header with the primary type and ranged role, each with a menu to override it
   per colonist (saved with the colony);
 - the **plan banner**: what Armory does next (`Next: equip ...`), why it is not acting
   (`Not acting: drafted`, a manual-change pause, a Simple Sidearms forced weapon ...),
   or `Fully equipped`;
 - notes only when something needs attention (a bonded weapon not in hand, extra
   sidearms waiting for cleanup, ...);
-- three **slot cards** (Hand, Sidearm 1, Sidearm 2) with the carried weapon, its
+- three **slot cards** (Primary, Backup, Situational) with the carried weapon, its
   score and what would change. Click a card to see that slot's candidates;
 - the **candidate table** of the selected slot: rank, status, score and gain against
   the carried weapon. Click a row for its factor ledger. Weapons that can never be
@@ -64,9 +64,9 @@ Colours keep one meaning everywhere: green ok, blue a planned action, amber wait
 or blocked, red cannot, grey unavailable.
 
 Ranged and melee weapons are never compared in one ranking. Every colonist has a
-hand type (see below); if the equipped weapon is the other type, Armory switches to
-the best ready weapon of the right type. Without Simple Sidearms only the hand is
-managed.
+primary type (see below); if the equipped weapon is the other type, Armory switches to
+the best ready weapon of the right type. Without Simple Sidearms only the primary weapon
+is managed.
 
 ### Weapons
 Every loose weapon on the map with:
@@ -79,8 +79,8 @@ Every loose weapon on the map with:
   list can answer "what is best for a line shooter?" without changing the pawns;
 - a **Best by role** table in the detail pane, showing the best pawn and score for
   each role, plus the usual colonist-by-score view with deep checks (reachability,
-  reservations) and separate Hand / Sidearm 1 / Sidearm 2 readiness;
-- best use (`Hand`, `Sidearm 1`, `Sidearm 2`, their blocked variants, or
+  reservations) and separate Primary / Backup / Situational readiness;
+- best use (`Primary`, `Backup`, `Situational`, their blocked variants, or
   `No colonist can use it`);
 - double-click a row to close Armory, move the camera to that weapon and select it
   on the map.
@@ -101,12 +101,12 @@ carried by a pawn is visible in that pawn's detail instead. Unbonded persona
 weapons are listed, but Armory will not auto-equip them: bonding is permanent,
 so the player chooses the pawn and equips the weapon manually.
 
-`Hand (blocked)` means the weapon is the best hand fit for a colonist but cannot
-currently be equipped (usually a Simple Sidearms hand-type block). A melee weapon
-can be a `Sidearm 1` candidate for a ranged colonist even when it cannot be that
-colonist's hand weapon; if Simple Sidearms' mass cap rejects it, it is
-`Sidearm 1 (blocked)` with the reason. `Sidearm 2` is the optional ranged
-complement; it appears only when it closes a real range gap.
+`Primary (blocked)` means the weapon is the best primary fit for a colonist but
+cannot currently be equipped (usually a Simple Sidearms primary-type block). A melee
+weapon can be a `Backup` candidate for a ranged colonist even when it cannot be that
+colonist's primary weapon; if Simple Sidearms' mass cap rejects it, it is
+`Backup (blocked)` with the reason. `Situational` is the optional ranged sidearm;
+it appears only when it closes a real range gap.
 
 ### Upgrades
 The upgrade menu: every obtainable weapon **variant** that would improve a
@@ -159,7 +159,7 @@ Columns:
   full ingredient list, current stock and the total for the needed copies;
 - `Score`: range-aware expected value for the selected role (or all roles),
   summed over the colonists who would take it; this is the main sort key;
-- `Slot`: `Hand`, `Sidearm 1`, `Sidearm 2`, or `Both`, using the same
+- `Slot`: `Primary`, `Backup`, `Situational`, or `Both`, using the same
   green/blue/cyan colors as the Weapons tab; hover for the slot counts;
 - `Wanted by`: colonists who would improve with this variant (may overlap other rows);
 - `Owned`: copies of this material in the colony (`2 · 1 forbidden` when some are forbidden);
@@ -167,7 +167,7 @@ Columns:
   for someone but already covered;
 - `Gain`: average improvement over the current weapon, assuming a newly made
   normal-quality copy of this material; `new slot` when the colonist has nothing in that slot and
-  `switch type` when they hold the other hand type;
+  `switch type` when they hold the other primary type;
 - `Source`: `craft · bench`, the research project, or `buy`. For craft rows the
   bench is the best **built** bench that can make it; if none is built, the best
   **unlocked** bench is shown instead. A craft row with missing copies and a
@@ -196,13 +196,13 @@ see one detail line per contributing colonist, with their name, current weapon,
 ranged role, individual `Score`, `Slot`, and `Gain` aligned under the same
 columns. Variants with no gap are otherwise hidden.
 
-### Hand type, range and ranged roles
+### Primary type, range and ranged roles
 
-Every colonist has a **hand type**: `ranged` or `melee`. Armory resolves it in
+Every colonist has a **primary type**: `ranged` or `melee`. Armory resolves it in
 this order:
 
-1. the player's per-pawn **Hand type** override (`Auto`, `Ranged`, `Melee`);
-2. a bonded persona weapon currently in hand (its type wins, and the hand stays
+1. the player's per-pawn **Primary type** override (`Auto`, `Ranged`, `Melee`);
+2. a bonded persona weapon currently in hand (its type wins, and the primary stays
    locked);
 3. a worn shield belt that blocks ranged fire (`melee`);
 4. the `Brawler` trait (`melee`);
@@ -212,12 +212,12 @@ this order:
    Shooting; otherwise ranged is the default. Close skills therefore keep the
    ranged default rather than flipping to melee on a one-point difference.
 
-Only weapons of the chosen hand type are ranked. If the colonist is holding the
+Only weapons of the chosen primary type are ranked. If the colonist is holding the
 other type, the planner automatically equips the best ready weapon of the chosen
 type; if none is ready, the current weapon is kept and the detail shows a
 mismatch warning. The per-pawn override is saved with the colony and survives
 save/load. With Simple Sidearms active and respected, SS's own primary mode owns
-the hand type instead; the override is ignored while SS is in control.
+the primary type instead; the override is ignored while SS is in control.
 
 RimWorld's hit chance is a per-tile shooting-accuracy curve multiplied by the
 weapon's accuracy at that distance. Armory samples that curve over a band around
@@ -236,12 +236,12 @@ The preferred distance is automatic by default:
 The colonist detail has a **Range** menu for a per-colonist ranged-role override.
 Overrides are saved with the colony (not the mod settings) and survive save/load.
 `Auto` returns to the derived role. The **Type** menu next to it controls the
-ranged/melee hand type.
+ranged/melee primary type.
 
 A small deterministic personal preference and a sequential duplicate penalty
 keep equal pawns from becoming clones. Both are controlled by **Squad variety**
 in settings; set it to 0% to disable them. The duplicate penalty applies to
-upgrade rows and to the optional hand planner. LMGs and miniguns are treated as
+upgrade rows and to the optional primary planner. LMGs and miniguns are treated as
 support weapons and receive a 0.75 support penalty so their raw burst DPS does
 not make every pawn want one.
 
@@ -249,7 +249,7 @@ not make every pawn want one.
 tooltip shows how many unforbidding would cover. A research-locked def you
 already own shows `more: <project>` when only extra copies need the research.
 A pawn is never offered a second copy of an ordinary weapon def they already
-carry as a sidearm; hand swaps of the same def are still allowed for quality
+carry as a sidearm; primary swaps of the same def are still allowed for quality
 upgrades, and persona/unique weapons compare by instance. The same duplicate
 check runs against the pawn's live inventory, equipped weapon and queued jobs
 immediately before a pickup is ordered, not only against the cached snapshot.
@@ -263,10 +263,10 @@ not apply to hypothetical new copies.
 
 ### Log
 Session decision log for the planner: time, colonist, action, weapon, and the
-reason the action was taken. Actions are `Equip hand weapon`, `Queue Sidearm 1`,
-`Queue Sidearm 2`, `Drop sidearm`, `Drop extra sidearm`, `Skip upgrade`,
+reason the action was taken. Actions are `Equip primary weapon`, `Queue backup`,
+`Queue situational`, `Drop sidearm`, `Drop extra sidearm`, `Skip upgrade`,
 `Drop failed`, `Queue sidearm restore`, `Remember SS sidearm`, `Forget SS sidearm`,
-`Align SS hand`, `Manual change: pause` and `Reclaim dropped weapon`. Sidearm pickups are logged when the job is queued, not when
+`Align SS primary`, `Manual change: pause` and `Reclaim dropped weapon`. Sidearm pickups are logged when the job is queued, not when
 it completes. Routine candidate and cooldown skips are not logged. Newest first,
 clearable.
 
@@ -405,13 +405,13 @@ Automation is on by default. While enabled:
   Sidearms switching between carried weapons is not a manual change;
 - skips pacifists, prisoners, slaves, downed/mental pawns, under-age pawns, and
   drafted pawns;
-- for a bonded persona weapon, locks the hand only while the bonded weapon is
-  equipped; if it is in the bag or on the ground, the hand can still be managed,
+- for a bonded persona weapon, locks the primary only while the bonded weapon is
+  equipped; if it is in the bag or on the ground, the primary can still be managed,
   with a warning that another weapon may trigger the persona mood penalty;
 - if Auto Arm or Equipment Manager is loaded, automation stays paused unless
   `overrideCompetitor` is enabled.
 
-Every hand and sidearm action, with its reason, goes to the **Log** tab.
+Every primary and sidearm action, with its reason, goes to the **Log** tab.
 
 ### Simple Sidearms coexistence
 
@@ -419,14 +419,14 @@ Simple Sidearms (SS) is optional and read **entirely through reflection**, so Ar
 loads in a Core-only game, in any load order, and survives SS updates. Any
 reflection failure switches the integration off for the session with one warning.
 
-With SS, every colonist gets three logical slots: **Hand** (SS's primary mode decides
-ranged or melee), **Sidearm 1** (the opposite type) and an optional ranged
-**Sidearm 2** that is only added when it closes a real range gap. Armory:
+With SS, every colonist gets three logical slots: **Primary** (SS's primary mode decides
+ranged or melee), **Backup** (a sidearm of the opposite type) and an optional
+ranged **Situational** sidearm that is only added when it closes a real range gap. Armory:
 
 - respects SS's forced weapon, forced unarmed and prefer-unarmed states and leaves
   those colonists alone;
-- aligns SS's default ranged / preferred melee weapon with the Armory hand, so SS's
-  white default dots and the first gizmo icon follow the Hand slot;
+- aligns SS's default ranged / preferred melee weapon with Armory's primary, so SS's
+  white default dots and the first gizmo icon follow the Primary slot;
 - validates every candidate with SS's own rules (slots, mass, selection, pacifist
   tools, biocoding) and explains SS's blockers (`All sidearm slots are full`,
   `Can't carry (...)`, `Too heavy for a ranged sidearm`);
@@ -438,7 +438,7 @@ ranged or melee), **Sidearm 1** (the opposite type) and an optional ranged
 
 SS's primary mode is **per colonist**; changing SS's global default only affects new
 colonists. Use the SS gizmo on a colonist to switch it. Turning **Respect Simple
-Sidearms** off hands the hand type back to Armory's own assignment.
+Sidearms** off hands the primary type back to Armory's own assignment.
 
 **Pick Up And Haul** cargo in a colonist's inventory is never counted, remembered or
 dropped. If PUAH is loaded but unreadable, Armory leaves that inventory alone.
@@ -461,9 +461,9 @@ All settings are under **Options → Mod settings → Armory**. The page scrolls
 | Respect manual weapon changes | on | — | Pause after a player/other-mod change |
 | Pause after a manual weapon change | 6 h (15000 ticks) | 1–12 h | Length of that pause |
 | Reclaim weapons dropped when downed | on | — | Unforbid a recovered colonist's own dropped weapons (within a day, map calm) |
-| Respect Simple Sidearms | on | - | SS primary mode owns the hand type; respect forced states, logical hand and sidearm jobs |
-| Manage sidearms | on | - | Keep an opposite-type Sidearm 1 and an optional ranged Sidearm 2; reconcile extras (Simple Sidearms only) |
-| Upgrade sidearms | on | - | Replace Sidearm 1 or Sidearm 2 when a better valid option exists |
+| Respect Simple Sidearms | on | - | SS primary mode owns the primary type; respect forced states, logical primary and sidearm jobs |
+| Manage sidearms | on | - | Keep an opposite-type backup and an optional ranged situational sidearm; reconcile extras (Simple Sidearms only) |
+| Upgrade sidearms | on | - | Replace the backup or situational sidearm when a better valid option exists |
 | Minimum upgrade gain | 10% | 0–50% | Required improvement to recommend or equip a weapon |
 | Ranged score weight | ×1.00 | 0.5–2.0 | Global scoring bias |
 | Melee score weight | ×1.00 | 0.5–2.0 | Global scoring bias |
@@ -475,7 +475,7 @@ All settings are under **Options → Mod settings → Armory**. The page scrolls
 | Also write the verbose snapshot to `Player.log` | off | — | Map-load snapshot also in `Player.log`; it always goes to the Armory log |
 
 There are no settings migrations: before 1.0, a renamed or removed setting simply
-falls back to its default. Per-colonist ranged-role and hand-type overrides are saved
+falls back to its default. Per-colonist ranged-role and primary-type overrides are saved
 in the colony, not in mod settings.
 
 Snapshot rebuilding is deliberately throttled in real time as well as game
@@ -593,7 +593,7 @@ The real save, config and mod list are never modified. Full procedure:
   automatic re-equip gives the cleanest result.
 - **Container scanning** is limited to loose/spawned weapons plus ordinary
   shelves/stockpiles. Weapons inside transport pods or pawn inventory are not
-  offered as hand candidates; pod occupants are still listed as unavailable
+  offered as primary candidates; pod occupants are still listed as unavailable
   pawns.
 - **The Upgrades tab assumes normal quality for new copies.** Each material variant is
   scored as a normal-quality copy made from that stuff, so a high-skill crafter's
@@ -617,11 +617,11 @@ The real save, config and mod list are never modified. Full procedure:
   because the snapshot only sees the current map.
 - **Combat Extended** ammo state is not scored beyond its stat effects.
 - **Other mods' forced weapons** are not read. Simple Sidearms forced states are;
-  a manual change is a hand weapon from the map that Armory did not order.
+  a manual change is a primary weapon from the map that Armory did not order.
 - **No general auto-unforbid**, by design; only a downed colonist's own weapons.
 - **Dropped weapons** stay on the ground; no auto-haul yet.
 - **No raid behaviour** yet (e.g., arm everyone when a raid starts).
-- **The in-game decision list is session-only** and records hand/sidearm equips,
+- **The in-game decision list is session-only** and records primary/sidearm equips,
   drops, and aborted upgrades, not every skip. The persistent `ArmoryLogs` files
   keep the same decisions plus snapshots across sessions. Pawn automation
   pauses/blocks are shown in the Colonists tab and pawn detail.

@@ -5,6 +5,16 @@ Newest first. One entry per version. The long per-version notes written up to 0.
 `git show ea492a5:docs/HANDOFF.md`. The tag `v0.6.7-stable` marks the last build
 before the Upgrades (then "Demand") rework.
 
+## 0.17.2 - player-facing slot names
+
+- The weapon slots have player-friendly names: **Primary**, **Backup** and
+  **Situational** instead of Hand, Sidearm 1 and Sidearm 2, and the hand type is now
+  the primary type. This covers every tab, status, tooltip, the settings page, the
+  README and the Workshop text. The code keeps the old names (`WeaponSlot`).
+- The grey "No useful Sidearm 2" status is now "No situational needed", and the
+  orange "No usable Sidearm 2" is "Situational blocked", so the two no longer look
+  alike.
+
 ## 0.17.1 - scenario regression suite
 
 - New regression suite: `tools/Test-ArmorySuite.ps1` runs the scenarios in

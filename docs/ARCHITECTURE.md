@@ -4,6 +4,9 @@ How Armory is put together, and the rules in the code that are easy to break. Th
 README describes what the mod does for players. `docs/SIDEARMS.md` describes the
 sidearm design and the Simple Sidearms boundary.
 
+Slot names: the code says Hand, Sidearm 1 and Sidearm 2 (`WeaponSlot`); the UI says
+Primary, Backup and Situational, and "primary type" for the hand type.
+
 ## Data flow
 
 ```

@@ -536,7 +536,7 @@ namespace Armory
                 rect.height);
             DrawCell(slotRect, "Slot", TextAnchor.MiddleLeft, GameFont.Tiny, color);
             TooltipHandler.TipRegion(slotRect,
-                "Where the weapon is wanted: Hand, Sidearm 1, Sidearm 2, or several. Hover a slot for counts; expand a row to see each colonist.");
+                "Where the weapon is wanted: Primary, Backup, Situational, or several. Hover a slot for counts; expand a row to see each colonist.");
             Rect wantRect = new Rect(rect.x + columns.WantedX, rect.y, UpgradeColumns.WantedWidth,
                 rect.height);
             DrawCell(wantRect, "Wanted by", TextAnchor.MiddleRight, GameFont.Tiny, color);
@@ -556,7 +556,7 @@ namespace Armory
                 rect.height);
             DrawCell(gainRect, "Gain", TextAnchor.MiddleRight, GameFont.Tiny, color);
             TooltipHandler.TipRegion(gainRect,
-                "Improvement over the current weapon. 'new slot' means the colonist has no weapon in that slot yet; 'switch type' means they hold the other hand type. The row value is the average; expand the row to see each colonist.");
+                "Improvement over the current weapon. 'new slot' means the colonist has no weapon in that slot yet; 'switch type' means they hold the other primary type. The row value is the average; expand the row to see each colonist.");
             Rect sourceRect = new Rect(rect.x + columns.SourceX, rect.y,
                 UpgradeColumns.SourceWidth, rect.height);
             DrawCell(sourceRect, "Source", TextAnchor.MiddleLeft, GameFont.Tiny, color);
@@ -598,9 +598,9 @@ namespace Armory
             }
             if (row.WantedHand > 0)
             {
-                return "Hand";
+                return "Primary";
             }
-            return row.WantedSidearmOne > 0 ? "Sidearm 1" : "Sidearm 2";
+            return row.WantedSidearmOne > 0 ? "Backup" : "Situational";
         }
 
         private static Color SlotColor(UpgradeRow row)
@@ -629,16 +629,16 @@ namespace Armory
             if (kinds > 1)
             {
                 return string.Format(
-                    "Wanted for {0} hand, {1} Sidearm 1 and {2} Sidearm 2 slot(s).",
+                    "Wanted for {0} primary, {1} backup and {2} situational slot(s).",
                     row.WantedHand, row.WantedSidearmOne, row.WantedSidearmTwo);
             }
             if (row.WantedHand > 0)
             {
-                return "Wanted for the Hand slot.";
+                return "Wanted as a primary weapon.";
             }
             return row.WantedSidearmOne > 0
-                ? "Wanted for Sidearm 1 (the opposite-type slot)."
-                : "Wanted for Sidearm 2 (the ranged complement).";
+                ? "Wanted as a backup (the opposite-type sidearm)."
+                : "Wanted as a situational sidearm (fills a range gap).";
         }
 
         private static string GainText(UpgradeRow row, RoleFilter filter)
@@ -757,7 +757,7 @@ namespace Armory
                 TextAnchor.MiddleLeft, GameFont.Small, new Color(0.78f, 0.78f, 0.78f));
             TooltipHandler.TipRegion(new Rect(nameX, cursor, nameWidth, 20f),
                 want.Role == "Melee"
-                    ? string.Format("{0} - Melee hand", want.Colonist)
+                    ? string.Format("{0} - Melee primary", want.Colonist)
                     : string.Format("{0} - {1}, prefers ~{2} tiles", want.Colonist,
                         want.Role ?? "role not set", want.PreferredRange));
 
@@ -771,8 +771,8 @@ namespace Armory
                 want.Score.ToString("0"), TextAnchor.MiddleRight, GameFont.Small,
                 new Color(0.82f, 0.8f, 0.68f));
             string slot = want.Slot == WeaponSlot.Hand
-                ? "Hand"
-                : want.Slot == WeaponSlot.Sidearm1 ? "Sidearm 1" : "Sidearm 2";
+                ? "Primary"
+                : want.Slot == WeaponSlot.Sidearm1 ? "Backup" : "Situational";
             DrawCell(new Rect(columns.SlotX, cursor, UpgradeColumns.SlotWidth, 20f),
                 slot, TextAnchor.MiddleLeft, GameFont.Small,
                 want.Slot == WeaponSlot.Hand ? ArmoryStyle.Ok : ArmoryStyle.Ok);

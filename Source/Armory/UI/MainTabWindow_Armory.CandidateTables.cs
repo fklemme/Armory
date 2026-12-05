@@ -79,19 +79,19 @@ namespace Armory
 
             if (limit == 0)
             {
-                DrawEmptyLine(ref cursor, width, "No hand-slot weapons on this map.");
+                DrawEmptyLine(ref cursor, width, "No primary weapons on this map.");
             }
             else
             {
-                DrawTableHeader(cursor, width, "Score", "vs hand");
+                DrawTableHeader(cursor, width, "Score", "vs primary");
                 cursor += 20f;
             }
 
             string deltaTip = pawn.HandTypeMismatch
-                ? "This candidate is the chosen hand type; the equipped weapon is the other type."
+                ? "This candidate is the chosen primary type; the equipped weapon is the other type."
                 : pawn.HandBaselineScore <= 0.01f
-                    ? "The colonist has no hand weapon; this would fill the empty slot."
-                    : "Compared with the current hand weapon. Negative means the current weapon is better.";
+                    ? "The colonist has no primary weapon; this would fill the empty slot."
+                    : "Compared with the current primary weapon. Negative means the current weapon is better.";
             for (int i = 0; i < limit; i++)
             {
                 Candidate candidate = visibleRanked[i];
@@ -231,7 +231,7 @@ namespace Armory
         {
             if (pawn.BestCarriedSidearmOne == null)
             {
-                DrawEmptyLine(ref cursor, width, "Sidearm 2 waits until Sidearm 1 is carried.");
+                DrawEmptyLine(ref cursor, width, "The situational sidearm waits until a backup is carried.");
                 return;
             }
             int limit = pawn.SidearmTwoCandidates.Count;
@@ -284,7 +284,7 @@ namespace Armory
                             FormatPct(candidate.ComplementGain),
                             SidearmCoverageModel.BandLabel(candidate.ComplementBand.Value),
                             FormatPct(threshold))
-                        : "It does not close a gap between the Hand and Sidearm 1 range profiles.";
+                        : "It does not close a gap between the primary and backup range profiles.";
                     statusColor = ArmoryStyle.Muted;
                 }
                 else if (worldBlocked)
@@ -296,13 +296,13 @@ namespace Armory
                 else if (upgrade)
                 {
                     status = candidate.Ready ? "Upgrade" : "Upgrade, replaces current";
-                    statusTip = "Better range coverage than the carried Sidearm 2.";
+                    statusTip = "Better range coverage than the carried situational sidearm.";
                     statusColor = ArmoryStyle.Action;
                 }
                 else if (candidate.Ready)
                 {
                     status = "Can equip";
-                    statusTip = "Simple Sidearms allows this weapon in the Sidearm 2 slot.";
+                    statusTip = "Simple Sidearms allows this weapon in the situational slot.";
                     statusColor = ArmoryStyle.Ok;
                 }
                 else
@@ -350,13 +350,13 @@ namespace Armory
                 TextAnchor.MiddleLeft, GameFont.Tiny);
             cursor += 18f;
             string verdict = pawn.HandTypeMismatch
-                ? "This candidate has the chosen hand type; the equipped weapon is the other type."
+                ? "This candidate has the chosen primary type; the equipped weapon is the other type."
                 : pawn.LogicalHand != null && pawn.LogicalHand != pawn.Current &&
                   candidate.Score <= pawn.LogicalHandScore
-                    ? "Below the best carried hand weapon, so Armory will not equip it."
+                    ? "Below the best carried primary weapon, so Armory will not equip it."
                     : pawn.DeltaPct(candidate) >= 0f
-                        ? "Better than the current hand weapon."
-                        : "Worse than the current hand weapon.";
+                        ? "Better than the current primary weapon."
+                        : "Worse than the current primary weapon.";
             DrawCell(new Rect(38f, cursor, Mathf.Max(40f, width - 46f), 18f), verdict,
                 TextAnchor.MiddleLeft, GameFont.Tiny);
             cursor += 22f;

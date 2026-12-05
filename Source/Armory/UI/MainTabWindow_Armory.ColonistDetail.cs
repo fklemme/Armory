@@ -46,7 +46,7 @@ namespace Armory
                     OpenHandTypeMenu(pawn);
                 }
                 TooltipHandler.TipRegion(typeButton,
-                    "Choose this colonist's hand type. Auto respects a bonded weapon, then a worn shield belt, Brawler, the higher Shooting/Melee passion and finally skill; melee needs a 3-level advantage, otherwise ranged is the default. Your manual choice always wins.");
+                    "Choose this colonist's primary type. Auto respects a bonded weapon, then a worn shield belt, Brawler, the higher Shooting/Melee passion and finally skill; melee needs a 3-level advantage, otherwise ranged is the default. Your manual choice always wins.");
             }
             y += 32f;
 
@@ -134,7 +134,7 @@ namespace Armory
 
         private static string SubtitleText(PawnAnalysis pawn)
         {
-            string text = HandTypeLabel(pawn).CapitalizeFirst() + " hand";
+            string text = HandTypeLabel(pawn).CapitalizeFirst() + " primary";
             if (pawn.HandTypeFromSimpleSidearms)
             {
                 text += " (from Simple Sidearms)";
@@ -151,14 +151,14 @@ namespace Armory
             ThingWithComps hand = pawn.LogicalHand ?? pawn.Current;
             if (hand != null)
             {
-                text += string.Format("  ·  hand score {0:0}", pawn.HandBaselineScore);
+                text += string.Format("  ·  primary score {0:0}", pawn.HandBaselineScore);
             }
             return text;
         }
 
         private static string SubtitleTooltip(PawnAnalysis pawn)
         {
-            string text = "Hand type source: " +
+            string text = "Primary type source: " +
                           (string.IsNullOrEmpty(pawn.RoleSource) ? "automatic" : pawn.RoleSource) + ".";
             if (pawn.SidearmState != null)
             {
@@ -213,12 +213,12 @@ namespace Armory
             }
             if (pawn.HandLocked && plan.Hand.Step == null && !WaitsForHandType(pawn))
             {
-                return status == "Equipped (hand locked)"
+                return status == "Equipped (bonded)"
                     ? "Fully equipped. The bonded weapon stays in hand."
                     : status + ". The bonded weapon stays in hand.";
             }
-            SlotPlan blocked = !string.IsNullOrEmpty(status) && status.Contains("Sidearm 1") ? plan.Sidearm1
-                : !string.IsNullOrEmpty(status) && status.Contains("Sidearm 2") ? plan.Sidearm2
+            SlotPlan blocked = !string.IsNullOrEmpty(status) && status.IndexOf("Backup", StringComparison.OrdinalIgnoreCase) >= 0 ? plan.Sidearm1
+                : !string.IsNullOrEmpty(status) && status.IndexOf("Situational", StringComparison.OrdinalIgnoreCase) >= 0 ? plan.Sidearm2
                 : null;
             string detailText = blocked == null ? string.Empty : SlotPlanText(blocked);
             return string.IsNullOrEmpty(detailText) ? status + "." : status + ". " + detailText;
@@ -238,8 +238,8 @@ namespace Armory
                     : "ranged";
                 string to = pawn.RoleIsRanged.Value ? "ranged" : "melee";
                 notes.Add(Note(pawn.TopReady == null
-                    ? string.Format("Hand type is {0}, but no {0} weapon is available; keeping the {1} weapon.", to, from)
-                    : string.Format("Hand type is {0}: switching from the {1} weapon.", to, from), ArmoryStyle.Warn));
+                    ? string.Format("Primary type is {0}, but no {0} weapon is available; keeping the {1} weapon.", to, from)
+                    : string.Format("Primary type is {0}: switching from the {1} weapon.", to, from), ArmoryStyle.Warn));
             }
             if (pawn.DrawnSidearm && pawn.LogicalHand != null)
             {
@@ -252,7 +252,7 @@ namespace Armory
             }
             if (pawn.HandLocked && pawn.SidearmState != null && WaitsForHandType(pawn))
             {
-                notes.Add(Note("Bonded weapon in hand: the hand stays; sidearms wait for the hand type to match.",
+                notes.Add(Note("Bonded weapon in hand: the primary stays; sidearms wait for the primary type to match.",
                     ArmoryStyle.Warn));
             }
             else if (!pawn.HandLocked && pawn.Pawn.equipment != null && pawn.Pawn.equipment.bondedWeapon != null &&
@@ -267,7 +267,7 @@ namespace Armory
                 SimpleSidearmsAdapter.RespectEnabled && !vetoHold)
             {
                 notes.Add(Note("Simple Sidearms: " + pawn.SidearmState.VetoReason +
-                               ". Armory will not change the hand weapon.", ArmoryStyle.Warn));
+                               ". Armory will not change the primary weapon.", ArmoryStyle.Warn));
             }
             if (pawn.SidearmState != null)
             {
@@ -344,12 +344,12 @@ namespace Armory
 
             if (slot == WeaponSlot.Hand)
             {
-                title = "HAND  ·  " + HandTypeLabel(pawn).ToUpperInvariant();
+                title = "PRIMARY  ·  " + HandTypeLabel(pawn).ToUpperInvariant();
                 ThingWithComps hand = pawn.LogicalHand ?? pawn.Current;
                 weapon = hand == null ? "Unarmed" : hand.LabelCap;
                 weaponColor = hand == null ? ArmoryStyle.Warn : ArmoryStyle.Body;
                 detail = hand == null
-                    ? "no hand weapon"
+                    ? "no primary weapon"
                     : pawn.DrawnSidearm && pawn.LogicalHand != null
                         ? "sidearm drawn: " + pawn.DrawnSidearmName
                         : string.Format("score {0:0}", pawn.HandBaselineScore);
@@ -390,7 +390,7 @@ namespace Armory
             string opposite = pawn.RoleIsRanged.HasValue
                 ? (pawn.RoleIsRanged.Value ? "MELEE" : "RANGED")
                 : "OPPOSITE TYPE";
-            title = one ? "SIDEARM 1  ·  " + opposite : "SIDEARM 2  ·  RANGED GAP";
+            title = one ? "BACKUP  ·  " + opposite : "SITUATIONAL  ·  RANGE GAP";
             if (pawn.SidearmState == null)
             {
                 weapon = "-";
@@ -409,7 +409,7 @@ namespace Armory
             {
                 weapon = "Empty";
                 weaponColor = ArmoryStyle.Muted;
-                detail = !one && pawn.BestCarriedSidearmOne == null ? "waits for Sidearm 1" : string.Empty;
+                detail = !one && pawn.BestCarriedSidearmOne == null ? "waits for the backup" : string.Empty;
             }
             else
             {
@@ -482,13 +482,13 @@ namespace Armory
                         : "Armory keeps one " + type + " sidearm. " + (replaceWorse
                             ? "It is replaced when a clearly better one is available."
                             : "New sidearms are added but never upgraded.");
-                    return "Sidearm 1 candidates (" + type + ")";
+                    return "Backup candidates (" + type + ")";
                 case WeaponSlot.Sidearm2:
-                    tooltip = "Sidearm 2 is a ranged weapon that covers a range band the hand and Sidearm 1 handle badly. Gain is the improvement in that band.";
-                    return "Sidearm 2 candidates (ranged gap)";
+                    tooltip = "The situational sidearm is a ranged weapon for a range band the primary and backup handle badly. Gain is the improvement in that band.";
+                    return "Situational candidates (range gap)";
                 default:
                     tooltip = "Loose weapons ranked by combat score for this colonist. Click a row for the score breakdown.";
-                    return "Hand candidates (" + HandTypeLabel(pawn) + ")";
+                    return "Primary candidates (" + HandTypeLabel(pawn) + ")";
             }
         }
 
@@ -507,8 +507,8 @@ namespace Armory
         {
             List<FloatMenuOption> options = new List<FloatMenuOption>();
             AddHandTypeOption(options, pawn, HandType.Auto, "Auto (passion, trait, skill)");
-            AddHandTypeOption(options, pawn, HandType.Ranged, "Ranged hand");
-            AddHandTypeOption(options, pawn, HandType.Melee, "Melee hand");
+            AddHandTypeOption(options, pawn, HandType.Ranged, "Ranged primary");
+            AddHandTypeOption(options, pawn, HandType.Melee, "Melee primary");
             Find.WindowStack.Add(new FloatMenu(options));
         }
 

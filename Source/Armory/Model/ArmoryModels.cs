@@ -774,7 +774,7 @@ namespace Armory
             get { return KnownCount > 0 ? KnownGain / KnownCount : 0f; }
         }
 
-        /// <summary>"Hand", "Sidearm 1", "Sidearm 2", or a combined count for display.</summary>
+        /// <summary>"Primary", "Backup", "Situational", or a combined count for display.</summary>
         public string Uses
         {
             get
@@ -785,31 +785,31 @@ namespace Armory
                 }
                 if (WantedSidearmTwo > 0 && WantedHand == 0 && WantedSidearmOne == 0)
                 {
-                    return "Sidearm 2";
+                    return "Situational";
                 }
                 if (WantedHand > 0 && WantedSidearmOne == 0 && WantedSidearmTwo == 0)
                 {
-                    return "Hand";
+                    return "Primary";
                 }
                 if (WantedHand == 0 && WantedSidearmOne > 0 && WantedSidearmTwo == 0)
                 {
-                    return "Sidearm 1";
+                    return "Backup";
                 }
 
                 string text = string.Empty;
                 if (WantedHand > 0)
                 {
-                    text = WantedHand + " Hand";
+                    text = WantedHand + " Primary";
                 }
                 if (WantedSidearmOne > 0)
                 {
                     text += (text.Length > 0 ? " + " : string.Empty) + WantedSidearmOne +
-                            " Sidearm 1";
+                            " Backup";
                 }
                 if (WantedSidearmTwo > 0)
                 {
                     text += (text.Length > 0 ? " + " : string.Empty) + WantedSidearmTwo +
-                            " Sidearm 2";
+                            " Situational";
                 }
                 return text;
             }

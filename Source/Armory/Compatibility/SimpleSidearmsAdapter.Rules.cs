@@ -105,8 +105,8 @@ namespace Armory.Compatibility
                 !MatchesPrimaryType(weapon.def, state.PreferredPrimaryIsRanged.Value))
             {
                 reason = new Reason(ReasonCode.WrongHandType, state.PreferredPrimaryIsRanged.Value
-                    ? "Requires a ranged hand"
-                    : "Requires a melee hand");
+                    ? "Requires a ranged primary"
+                    : "Requires a melee primary");
                 return true;
             }
 

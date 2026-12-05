@@ -390,7 +390,7 @@ namespace Armory
                     out changed, out addedToMemory) && changed)
             {
                 ArmoryGameComponent.Record(now, pawn, hand, DecisionKind.AlignSimpleSidearms,
-                    addedToMemory ? "Remembered and set as SS hand" : "Set as SS hand preference");
+                    addedToMemory ? "Remembered and set as SS primary" : "Set as SS primary preference");
             }
         }
     }

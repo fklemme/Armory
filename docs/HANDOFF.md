@@ -8,7 +8,7 @@ history to [`CHANGELOG.md`](../CHANGELOG.md), code structure and fragile rules t
 
 | | |
 |---|---|
-| Version | **0.17.2** (`About/About.xml`) |
+| Version | **0.18.0** (`About/About.xml`) |
 | Game | RimWorld 1.6 and 1.7: one `net472` DLL built against `Krafs.Rimworld.Ref` 1.6.4871 (see `docs/RESEARCH.md`, "RimWorld 1.7") |
 | Build | Clean: 0 warnings, 0 errors |
 | Tests | Scenario suite `tools/Test-ArmorySuite.ps1` (`tests/scenarios`, three mod profiles); live save `tools/Test-Armory.ps1 -Scenario all` |
@@ -23,6 +23,8 @@ The features are considered complete:
   situational ranged weapon that closes a range gap) are equipped automatically;
 - Simple Sidearms hand alignment;
 - Upgrades proposals (craft, research, buy);
+- the Readiness tab (per-colonist bars against the craftable best, squad firepower
+  by range, roles);
 - Pick Up And Haul safety;
 - a scripted save test driver and a scenario regression suite.
 

@@ -2,7 +2,7 @@
 
 **The right weapon, in the right hands.**
 
-**Version 0.17.2** · RimWorld **1.6 and 1.7** · packageId **`kruecke.armory`**
+**Version 0.18.0** · RimWorld **1.6 and 1.7** · packageId **`kruecke.armory`**
 
 A weapon inspector and automatic manager for RimWorld. It answers two
 questions that existing managers leave opaque:
@@ -195,6 +195,41 @@ example the hatchet a colonist already carries) would disappear. Click a row to
 see one detail line per contributing colonist, with their name, current weapon,
 ranged role, individual `Score`, `Slot`, and `Gain` aligned under the same
 columns. Variants with no gap are otherwise hidden.
+
+### Readiness
+How well the colony is armed, at a glance. One card per colonist, in colonist-bar
+order, with a thick **Primary** bar and thin **Backup** and **Situational** bars (the
+sidearm bars only with Simple Sidearms). Click a colonist's name to open them in the
+Colonists tab.
+
+Each bar compares the slot's weapon with normal-quality weapons this colonist could
+have:
+
+- the **full track** is the best weapon the colony could craft at all: after
+  research, or in a material it has none of (the tooltip says which);
+- the **white tick** is the best weapon it can craft **now**, with an unlocked recipe
+  and a material in stock. That is 100%, and the percentage is measured against it;
+- the **solid** part is the current weapon, and the **hatched** part is what crafting
+  could add today. **Gold** past the tick means better than anything craftable, for
+  example an excellent or legendary weapon, or a unique or persona weapon.
+
+Trader-only and owned-only weapons are not part of the baseline: they depend on luck.
+The Situational bar measures range coverage like the planner (how well a ranged
+weapon closes the gaps of the primary and backup), so 100% there means the gap is
+closed as well as a craftable weapon could. A slot shows `not needed`, `waits for the
+backup`, or an amber blocker instead when that applies. Hover a bar for the weapons
+behind the tick and the track.
+
+On the right:
+
+- **Firepower by range:** the squad's expected ranged damage per second at every
+  distance from 3 to 45 tiles, using each colonist's best carried ranged weapon for
+  that distance and both hit chances. Dashed lines mark the role bands; columns
+  under a quarter of the peak are amber and listed below the chart. Hover a column
+  for the biggest contributors.
+- **Roles:** how many armed colonists are CQB, Assault, Line, Marksman or melee.
+
+Like the Upgrades list, the readiness data is built only while the tab is open.
 
 ### Primary type, range and ranged roles
 

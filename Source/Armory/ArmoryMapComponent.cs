@@ -13,6 +13,8 @@ namespace Armory
         private ArmorySnapshot snapshot;
         private ArmorySnapshotBuilder.SnapshotBuildJob snapshotJob;
         private ArmorySnapshotBuilder.UpgradeBuildJob demandJob;
+        private ArmorySnapshotBuilder.ReadinessBuildJob readinessJob;
+        private ReadinessReport lastReadiness;
         private bool startupDiagnosticDone;
         private float lastSnapshotRealtime = -1000f;
 
@@ -42,6 +44,7 @@ namespace Armory
         {
             StepSnapshotBuild();
             StepUpgradeBuild();
+            StepReadinessBuild();
         }
 
         public override void MapComponentTick()
@@ -261,6 +264,74 @@ namespace Armory
         private void CancelUpgradeBuild()
         {
             demandJob = null;
+            readinessJob = null;
+        }
+
+        /// <summary>
+        /// The newest complete readiness report, possibly from an older snapshot. The tab
+        /// keeps showing it while the next one is built, so the cards do not flicker.
+        /// </summary>
+        public ReadinessReport LastReadiness
+        {
+            get { return lastReadiness; }
+        }
+
+        /// <summary>True while the current snapshot's readiness is being assembled.</summary>
+        public bool ReadinessUpdating
+        {
+            get
+            {
+                return readinessJob != null && ReferenceEquals(readinessJob.Snapshot, snapshot);
+            }
+        }
+
+        /// <summary>
+        /// Starts the Readiness build on first use. Like the Upgrades list it scores every
+        /// craftable weapon for every colonist, so only the Readiness tab asks for it.
+        /// </summary>
+        public void EnsureReadiness(ArmorySnapshot snapshot)
+        {
+            if (snapshot == null || snapshot.Readiness != null || snapshotJob != null ||
+                !ReferenceEquals(snapshot, this.snapshot))
+            {
+                return;
+            }
+            if (readinessJob != null && ReferenceEquals(readinessJob.Snapshot, snapshot))
+            {
+                return;
+            }
+            readinessJob = new ArmorySnapshotBuilder.ReadinessBuildJob(snapshot);
+        }
+
+        private void StepReadinessBuild()
+        {
+            if (readinessJob == null)
+            {
+                return;
+            }
+            if (!ReferenceEquals(readinessJob.Snapshot, snapshot))
+            {
+                readinessJob = null;
+                return;
+            }
+            try
+            {
+                if (readinessJob.Step(BuildStepBudgetSeconds))
+                {
+                    lastReadiness = readinessJob.Snapshot.Readiness;
+                    readinessJob = null;
+                }
+            }
+            catch (Exception exception)
+            {
+                ArmorySnapshot failed = readinessJob.Snapshot;
+                readinessJob = null;
+                if (failed != null)
+                {
+                    failed.Readiness = new ReadinessReport();
+                }
+                Log.Error("[Armory] Failed to build readiness: " + exception);
+            }
         }
 
         public void Invalidate()
@@ -268,6 +339,8 @@ namespace Armory
             snapshot = null;
             snapshotJob = null;
             demandJob = null;
+            readinessJob = null;
+            lastReadiness = null;
             lastSnapshotRealtime = -1000f;
         }
 

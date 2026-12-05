@@ -438,6 +438,10 @@ namespace Armory.Testing
                 // Give lazily built content (demand rows, snapshot jobs) time to appear.
                 return;
             }
+            if (!captureShot && frames < CaptureFrames * 40 && LazyContentPending())
+            {
+                return;
+            }
             if (!captureShot)
             {
                 CloseDebugWindows();
@@ -452,6 +456,16 @@ namespace Armory.Testing
             {
                 NextCapture();
             }
+        }
+
+        /// <summary>True while the open tab is still building its lazy content.</summary>
+        private static bool LazyContentPending()
+        {
+            Map map = Find.CurrentMap;
+            ArmoryMapComponent component = map == null ? null : map.GetComponent<ArmoryMapComponent>();
+            return component != null &&
+                   (component.SnapshotUpdating || component.UpgradesUpdating ||
+                    component.ReadinessUpdating);
         }
 
         private void NextCapture()

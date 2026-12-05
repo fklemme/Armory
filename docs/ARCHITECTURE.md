@@ -33,6 +33,9 @@ Two parts of the snapshot are not on this path:
 - The **Upgrades** list (`ArmorySnapshotBuilder.Upgrades.cs`). It is expensive and
   only the Upgrades tab reads it. `ArmoryMapComponent.EnsureUpgrades` builds it
   lazily while the tab is open, also time-sliced. The planner never needs it.
+- The **Readiness** report (`ArmorySnapshotBuilder.Readiness.cs`), built the same
+  way by `ArmoryMapComponent.EnsureReadiness` for the Readiness tab only. The tab
+  keeps showing the last complete report while the next one is built.
 - **Session state** that a snapshot cannot hold lives in `ArmoryPlanner`'s static
   dictionaries. This covers:
   - claims;
@@ -52,19 +55,21 @@ Two parts of the snapshot are not on this path:
 |---|---|
 | `ArmoryMod.cs` | Mod entry, settings, competitor detection (`AutomationActive`) |
 | `ArmorySettings.cs` | Settings fields and the scrolling settings page |
-| `ArmoryMapComponent.cs` | Snapshot cache, real-time throttle, planner tick, Upgrades build |
+| `ArmoryMapComponent.cs` | Snapshot cache, real-time throttle, planner tick, Upgrades and Readiness builds |
 | `ArmoryGameComponent.cs` | `DecisionKind`, session decision log, saved per-colonist overrides |
 | `ArmoryDiagnostics.cs` | Persistent rolling log in `ArmoryLogs` |
 | `ArmorySnapshotBuilder.cs` | Pawn analysis, unavailable/pod lookup, hand type and role |
 | `ArmorySnapshotBuilder.Incremental.cs` | Time-sliced snapshot and Upgrades build jobs |
 | `ArmorySnapshotBuilder.Sidearms.cs` | Carried sidearms, Sidearm 1/2 keepers and candidates, drawn sidearm |
 | `ArmorySnapshotBuilder.Upgrades.cs` | Upgrades rows: ideal loadout against owned copies |
+| `ArmorySnapshotBuilder.Readiness.cs` | Readiness: each slot against the best craftable now and after research, squad firepower, roles |
 | `Planning/ArmoryPlan.cs` | `PawnPlan`, `SlotPlan`, `PlanStep`, `PlanAction` |
 | `Planning/PlanBuilder.cs` | The only place that decides what Armory wants |
 | `ArmoryPlanner.cs` | Run loop, session state, claims, hard blocks, pruning |
 | `ArmoryPlanner.Execute.cs` | One plan step turned into a job, with live checks |
 | `ArmoryPlanner.Upkeep.cs` | Manual-change observation, reclaiming, SS memory upkeep, hand alignment |
 | `Model/ArmoryModels.cs` | Snapshot, `PawnAnalysis`, candidates, Upgrades rows |
+| `Model/ReadinessModels.cs` | `ReadinessReport`, `PawnReadiness`, `SlotReadiness`, firepower profiles |
 | `Model/Reason.cs` | `ReasonCode` + `Reason`; code decides on codes, the UI shows the text |
 | `Scoring/*` | Weapon power, pawn fit, range profile and roles, catalog and probes, variants, eligibility |
 | `Compatibility/SimpleSidearmsAdapter*.cs` | Reflection bridge: binding and state, `.Rules` (read-only), `.Memory` (the only state changes) |

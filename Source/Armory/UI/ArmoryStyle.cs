@@ -31,6 +31,12 @@ namespace Armory
         public static readonly Color Selected = new Color(1f, 1f, 1f, 0.11f);
         public static readonly Color Stripe = new Color(1f, 1f, 1f, 0.025f);
 
+        // Readiness bars: one neutral fill, so a short bar never reads as an error.
+        public static readonly Color ReadyFill = new Color(0.66f, 0.74f, 0.84f);
+        public static readonly Color ReadyHatch = new Color(0.44f, 0.52f, 0.64f);
+        public static readonly Color ReadyAbove = new Color(0.89f, 0.75f, 0.39f);
+        public static readonly Color ReadyMelee = new Color(0.84f, 0.60f, 0.55f);
+
         public const float RowHeight = 24f;
         public const float BarHeight = 24f;
 

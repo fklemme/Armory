@@ -14,6 +14,7 @@ namespace Armory
             Colonists,
             Weapons,
             Upgrades,
+            Readiness,
             Log
         }
 
@@ -55,6 +56,7 @@ namespace Armory
         private Vector2 weaponDetailScroll;
         private Vector2 demandScroll;
         private Vector2 decisionScroll;
+        private Vector2 readinessScroll;
         private ThingDef expandedUpgradeDef;
         private ThingDef expandedUpgradeStuff;
         private bool showOwnedUpgrades;
@@ -146,6 +148,9 @@ namespace Armory
                 case ArmoryView.Upgrades:
                     DrawUpgrades(content, snapshot);
                     break;
+                case ArmoryView.Readiness:
+                    DrawReadiness(content, snapshot);
+                    break;
                 default:
                     DrawDecisions(content, snapshot);
                     break;
@@ -173,6 +178,13 @@ namespace Armory
                     "Upgrade options: what to craft, research or buy for the colony."))
             {
                 view = ArmoryView.Upgrades;
+                selectedCandidate = -1;
+            }
+            x += 114f;
+            if (TabButton(new Rect(x, rect.y, 110f, rect.height), "Readiness", view == ArmoryView.Readiness,
+                    "How well each colonist is armed compared with the best weapons the colony can craft, plus the squad's firepower by range and its roles."))
+            {
+                view = ArmoryView.Readiness;
                 selectedCandidate = -1;
             }
             x += 114f;
@@ -277,7 +289,7 @@ namespace Armory
         }
 
         /// <summary>
-        /// Test/diagnostic hook: switch to a view by name (Colonists, Weapons, Upgrades,
+        /// Test/diagnostic hook: switch to a view by name (Colonists, Weapons, Upgrades, Readiness,
         /// Log) and select a colonist by short name in the given snapshot. Returns false
         /// when the view name is unknown; an unknown colonist keeps the selection.
         /// </summary>

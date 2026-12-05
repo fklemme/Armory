@@ -190,7 +190,7 @@ folder).
 | `-Set name=value` | Override any public `ArmorySettings` field (repeatable) |
 | `-Action tick\|verb\|colonist[\|arg]` | Scenario step at a tick offset (repeatable): `draw-sidearm`, `draft`, `undraft`, `destroy-sidearm`, `drop-sidearm` (optional `melee`/`ranged`), `down`, `heal` |
 | `-Scenario name` | Preset actions, `-Ticks 12000` unless given: `downed` (down + heal), `drop`, `destroy`, `drawn`, `drafted` (draft, draw, undraft), or `all`; each uses its own colonist |
-| `-Capture View[:Colonist]` | Screenshot an Armory view; views: Colonists, Weapons, Upgrades, Log |
+| `-Capture View[:Colonist]` | Screenshot an Armory view; views: Colonists, Weapons, Upgrades, Readiness, Log; waits for lazily built content |
 | `-Width` / `-Height` / `-UiScale` | Window and UI scale (default 1600x900 @ 1.0) |
 | `-Build` | `dotnet build -c Release` first |
 | `-NoWait` / `-KeepOpen` | Do not wait for the report / leave the game running afterwards |

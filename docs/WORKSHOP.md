@@ -153,6 +153,7 @@ It works on its own, and gets much better with [url=https://steamcommunity.com/s
 [*][b]Fit for the colonist, not just the weapon.[/b] Scores use RimWorld's real accuracy at each distance, the colonist's skills and traits, armour penetration and a ranged role (close quarters, assault, line or marksman) that you can override per colonist. Melee and ranged weapons are never compared against each other.
 [*][b]Every decision explained.[/b] The Colonists tab shows each colonist's plan: what happens next, or why nothing happens (drafted, recently changed weapons by hand, a Simple Sidearms forced weapon...). Every candidate is listed with its status: forbidden, unreachable, reserved, biocoded, too heavy, a persona weapon that needs a bond, and so on.
 [*][b]Weapon overview.[/b] The Weapons tab lists loose weapons with value, DPS, armour penetration, accuracy per range and the colonist who would use each one best.
+[*][b]See how well armed you are.[/b] The Readiness tab shows every colonist's primary weapon and sidearms against the best weapons you can craft now and after research, plus your squad's firepower at every range and its roles.
 [*][b]What to make next.[/b] The Upgrades tab lists the weapons that would improve your colonists, split by material, with costs, how many you own and need, and the gain. One click queues the bill on the right bench.
 [*][b]Log.[/b] Every equip, drop and sidearm change is logged with its reason.
 [/list]

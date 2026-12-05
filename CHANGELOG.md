@@ -5,6 +5,20 @@ Newest first. One entry per version. The long per-version notes written up to 0.
 `git show ea492a5:docs/HANDOFF.md`. The tag `v0.6.7-stable` marks the last build
 before the Upgrades (then "Demand") rework.
 
+## 0.18.0 - Readiness tab
+
+- New **Readiness** tab: one card per colonist with a thick Primary bar and thin
+  Backup and Situational bars. Each bar spans the best normal-quality weapon the
+  colony could craft at all (after research, or in a material not in stock), with a
+  tick at the best weapon craftable now
+  (100%), the current weapon solid, what crafting could add hatched, and anything
+  above 100% (quality, unique or persona weapons) in gold. Click a name to open the
+  colonist.
+- The Readiness tab also shows the squad's firepower by range (hit-chance-weighted
+  DPS from 3 to 45 tiles, weak ranges in amber) and the role distribution.
+- The readiness data is built lazily and time-sliced, like the Upgrades list.
+- Test driver: captures wait until lazily built tab content is complete.
+
 ## 0.17.2 - player-facing slot names
 
 - The weapon slots have player-friendly names: **Primary**, **Backup** and

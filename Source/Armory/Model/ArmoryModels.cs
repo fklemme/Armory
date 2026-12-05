@@ -838,5 +838,8 @@ namespace Armory
         /// and the planner never reads it, so it is built lazily by the Upgrades tab.
         /// </summary>
         public bool UpgradesBuilt;
+
+        /// <summary>The Readiness tab's data; null until that tab has built it.</summary>
+        public ReadinessReport Readiness;
     }
 }

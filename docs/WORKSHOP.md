@@ -1,8 +1,9 @@
 # Steam Workshop release copy and checklist
 
 Status: the Workshop item was created with 0.9.2; 0.17.1 (RimWorld 1.6 and 1.7)
-was uploaded on 4 December 2026. The page description and gallery were last
-replaced after 0.16.1. What changed per version is in
+was uploaded on 4 December 2026. The page description and gallery on Steam were
+last replaced after 0.16.1; the description below and the gallery in
+`docs/screenshots/` are updated for 0.18.0 and not yet on Steam. What changed per version is in
 [`CHANGELOG.md`](../CHANGELOG.md). Test locally before uploading an update. Do not
 bump to 1.0 yet.
 
@@ -116,10 +117,10 @@ When the private test passes, set the item to **Public**.
 
 ## Workshop screenshots
 
-Gallery source: `docs/screenshots/` (1920x1080, UI scale 1.25), taken with 0.16.1:
+Gallery source: `docs/screenshots/` (1920x1080, UI scale 1.25), taken with 0.18.0:
 
 ```powershell
-.\tools\Test-Armory.ps1 -Capture "Colonists:Hashoytt","Colonists:Triss","Weapons","Upgrades" -Width 1920 -Height 1080 -UiScale 1.25
+.\tools\Test-Armory.ps1 -Capture "Colonists:Hashoytt","Colonists:Triss","Weapons","Upgrades","Readiness" -Width 1920 -Height 1080 -UiScale 1.25
 ```
 
 Upload in this order:
@@ -132,6 +133,9 @@ Upload in this order:
    colonist per role and why the top weapon is not used.
 4. [`4_upgrades.jpg`](screenshots/4_upgrades.jpg) - Upgrades tab: what to craft, per
    material, with costs and gain.
+5. [`5_readiness.jpg`](screenshots/5_readiness.jpg) - Readiness tab: every colonist's
+   primary, backup and situational weapon against the best craftable, the squad's
+   firepower by range and its roles.
 
 Replace these files when the UI changes rather than adding version-numbered folders.
 
